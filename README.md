@@ -1,26 +1,28 @@
-# VyaparPulse 🚀
+# SAKSHAM 🚀
 
-**VyaparPulse** is an AI-powered financial intelligence and ledger platform purpose-built for micro-businesses and informal merchants. By replacing manual entry with a localized voice agent and backing it up with predictive machine learning, VyaparPulse turns raw, spoken transactions into actionable business health insights and cash-flow forecasts.
+**SAKSHAM** (formerly VyaparPulse) is a next-generation business intelligence platform built for informal merchants. SAKSHAM does not merely record transactions; it turns business evidence into economic understanding and actionable decisions.
+
+*Built for the iQOO Smartphone Hackathon.*
 
 ---
 
 ## 🌟 Key Features
 
-*   **🗣️ Voice-First Sales Recording:** Merchants can log complex, multi-item transactions simply by speaking (e.g., *"2 teas 20 rupees, 3 samosas 30 rupees"*). The AI agent parses transcripts, extracts items/quantities, and generates a structured cart automatically.
-*   **📒 Automated Ledger & Reconciliation:** Seamlessly maps incoming payments to pending voice-generated invoices with intelligent duplicate protection.
-*   **🧠 ML-Driven Forecasting (XGBoost):** An embedded ML-2 pipeline evaluates historical data to generate dynamic 7-day revenue forecasts, confidence scores, and tailored business insights. (Gracefully handles "insufficient history" for new merchants).
-*   **📱 Native Mobile Experience:** Built with Capacitor to run natively on Android/iOS, fully supporting device microphones and responsive mobile viewports.
+*   **📊 Deterministic Economic Engine:** An offline-first, pure TypeScript engine that computes demand trends, stockout risks, profit margins, and reorder recommendations locally without relying on expensive cloud computations.
+*   **📸 Scan Evidence (On-Device OCR):** Merchants can scan supplier invoices using their camera. The app extracts product names, quantities, and prices securely on the device, updating the economic memory instantly.
+*   **🧠 Economic Memory & What-If Simulator:** SAKSHAM remembers price changes and demand spikes. Before committing to a purchase, merchants can use the What-If Simulator to evaluate cost, inventory coverage, and risk levels dynamically.
+*   **🗣️ Ask SAKSHAM:** A localized intelligence interface where merchants can type or speak queries (e.g., *"What should I buy tomorrow?"*). SAKSHAM responds with deterministic answers driven by the Economic Engine, preventing LLM hallucinations on business math.
+*   **📱 UI/UX Pro Max Mobile Experience:** A polished, premium native app experience built with Capacitor, featuring a high-impact "Business Pulse" dashboard that communicates critical alerts within a 5-second window.
 
 ---
 
 ## 🏗️ Architecture
 
-VyaparPulse consists of four deeply integrated systems:
+SAKSHAM relies on a clean, scalable architecture:
 
-1.  **React/Vite Frontend:** Cross-platform web application compiled to Android native via Capacitor. Handles offline modes, complex state, and UI charts.
-2.  **Voice Agent Microservice:** Fast, local Vosk-powered Speech-to-Text engine mixed with LLM extraction that converts raw audio streams into canonical JSON arrays. *(Runs on Port 8203)*
-3.  **Teammate Backend:** FastAPI + SQLAlchemy system acting as the central nervous system. Manages the SQLite ledger, transaction reconciliation, and serves as the bridge. *(Runs on Port 8000)*
-4.  **ML-2 Engine:** An advanced Python XGBoost framework embedded within the Teammate Backend that computes scaling variability, seasonality, and revenue forecasts.
+1.  **React/Vite Frontend:** Cross-platform web application compiled to Android native via Capacitor. Handles offline modes, the deterministic Economic Engine, complex state, and the premium UI.
+2.  **Teammate Backend:** FastAPI + SQLAlchemy system managing centralized data and serving endpoints for intelligence synchronization. *(Runs on Port 8000)*
+3.  **Local Reasoner / AI Integrations:** Provides natural language understanding for the "Ask SAKSHAM" feature, ensuring intent is captured while core calculations remain in the TypeScript engine.
 
 ---
 
@@ -28,24 +30,18 @@ VyaparPulse consists of four deeply integrated systems:
 
 To run the full stack locally or via an Android emulator, you will need Node.js and Python installed.
 
-### 1. Start the Voice Agent
-```bash
-cd teammate-backend/ml2
-# For Windows Powershell:
-$env:PORT="8203"; .\start_backend.bat
-# (Make sure to run pip install -r requirements.txt if running for the first time)
-```
-
-### 2. Start the Teammate Backend & ML Bridge
+### 1. Start the Backend
 ```bash
 cd teammate-backend
 # Activate your virtual environment
 .\venv\Scripts\activate
+# Install requirements if running for the first time
+pip install -r requirements.txt
 # Start the FastAPI server
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
-### 3. Start the Frontend (Web)
+### 2. Start the Frontend (Web)
 ```bash
 cd frontend
 npm install
@@ -55,31 +51,28 @@ The app will be available at `http://localhost:5173`.
 
 ---
 
-## 📱 Android Emulator Setup
+## 📱 Android Build & Setup
 
-If you are running the application in an Android Studio Emulator, the system must use `10.0.2.2` to route traffic correctly to your host machine's backend.
+SAKSHAM is built to run natively on Android. If you are using an Android Studio Emulator, configure `10.0.2.2` to route traffic to your host machine's backend.
 
 1. Navigate to the `frontend` directory.
-2. Ensure you have the `.env.production` file configured:
-   ```env
-   VITE_VOICE_URL=http://10.0.2.2:8203
-   VITE_BACKEND_URL=http://10.0.2.2:8000
-   ```
-3. Build the assets and sync to Capacitor:
+2. Build the assets and sync to Capacitor:
    ```bash
    npm run build
    npx cap sync android
    ```
-4. Open the project in Android Studio:
+3. Open the project in Android Studio:
    ```bash
    npx cap open android
    ```
-5. Run the app on your selected AVD!
+4. Run the app on your selected Android device or AVD!
 
 ---
 
 ## 🛠️ Technology Stack
 *   **Frontend:** React, TypeScript, Vite, TailwindCSS, Framer Motion, Capacitor.
-*   **Backend & ML:** Python, FastAPI, SQLite, SQLAlchemy, Vosk, XGBoost, Pandas.
+*   **Backend:** Python, FastAPI, SQLite, SQLAlchemy.
+*   **Intelligence:** Deterministic TypeScript Engine, Web Speech API, On-Device OCR.
 
-*Built for the Smart India Hackathon (SIH).*
+---
+**Built for the iQOO Smartphone Hackathon.**
