@@ -66,6 +66,7 @@ export class VoiceAgentClient {
   private audioContext: AudioContext | null = null;
   private processor: ScriptProcessorNode | null = null;
   private micStream: MediaStream | null = null;
+  private isListening = false;
   private baseUrl: string;
 
   constructor(baseUrl: string) {
@@ -112,6 +113,7 @@ export class VoiceAgentClient {
       throw new VoiceAgentUnavailableError(err);
     }
     this.ws = socket;
+    this.isListening = true;
 
     await new Promise<void>((resolve, reject) => {
       socket.onopen = () => resolve();
@@ -120,13 +122,29 @@ export class VoiceAgentClient {
 
     socket.onmessage = (msg) => {
       try {
-        onEvent(JSON.parse(msg.data as string) as VoiceAgentEvent);
+        const parsed = JSON.parse(msg.data as string) as VoiceAgentEvent;
+        onEvent(parsed);
+        if (parsed.type === 'result' || parsed.type === 'error') {
+          setTimeout(() => {
+            try { socket.close(); } catch {}
+          }, 300);
+        }
       } catch {
         // non-JSON frame from the server would be a protocol violation; surface it rather than swallow it
         onEvent({ type: 'error', message: 'received a non-JSON message from the voice agent' });
       }
     };
-    socket.onerror = () => onEvent({ type: 'error', message: 'voice agent connection error' });
+    socket.onerror = () => {
+      if (this.isListening) {
+        onEvent({ type: 'error', message: 'voice agent connection error' });
+      }
+    };
+    socket.onclose = () => {
+      if (this.isListening) {
+        this.isListening = false;
+        onEvent({ type: 'error', message: 'voice agent connection closed' });
+      }
+    };
 
     // Tell the server we're starting a push-to-talk (buffered) command.
     socket.send(JSON.stringify({ action: 'listen', buffered: true }));
@@ -140,6 +158,12 @@ export class VoiceAgentClient {
       this.ws = null;
       throw new Error('microphone permission denied or unavailable');
     }
+
+    if (!this.isListening) {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+
     this.micStream = stream;
 
     const audioContext = new AudioContext();
@@ -151,6 +175,7 @@ export class VoiceAgentClient {
     const targetRate = 16000;
 
     processor.onaudioprocess = (event) => {
+      if (!this.isListening) return;
       if (socket.readyState !== WebSocket.OPEN) return;
       const input = event.inputBuffer.getChannelData(0);
       const resampled = resampleFloat32(input, audioContext.sampleRate, targetRate);
@@ -161,23 +186,46 @@ export class VoiceAgentClient {
     processor.connect(audioContext.destination);
   }
 
-  /** Button released: flush the buffered utterance and tear down the mic/socket. */
+  /** Button released: flush the buffered utterance and tear down the mic/socket completely. */
   stopListening(): void {
-    if (this.ws?.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify({ action: 'flush' }));
+    this.isListening = false;
+
+    // 1. Immediately disconnect audio processor and detach listener so no further PCM chunks can process
+    if (this.processor) {
+      this.processor.onaudioprocess = null;
+      try { this.processor.disconnect(); } catch {}
+      this.processor = null;
     }
-    this.processor?.disconnect();
-    this.audioContext?.close();
-    this.micStream?.getTracks().forEach((t) => t.stop());
-    // Leave the socket open briefly so the 'result' event for the flush can
-    // still arrive; the caller's onEvent handler is responsible for closing
-    // out its own UI state on that event. Hard-close after a short grace
-    // period in case the server never responds (network drop, etc).
+
+    // 2. Disable and stop all media stream tracks immediately so the phone hardware mic turns off
+    if (this.micStream) {
+      this.micStream.getTracks().forEach((t) => {
+        try {
+          t.enabled = false;
+          t.stop();
+        } catch {}
+      });
+      this.micStream = null;
+    }
+
+    // 3. Close the Web Audio context
+    if (this.audioContext && this.audioContext.state !== 'closed') {
+      try { this.audioContext.close().catch(() => {}); } catch {}
+      this.audioContext = null;
+    }
+
+    // 4. Send flush to WebSocket to tell the server to finalize recognition
+    if (this.ws?.readyState === WebSocket.OPEN) {
+      try {
+        this.ws.send(JSON.stringify({ action: 'flush' }));
+      } catch {}
+    }
+
+    // 5. Hard-close after a 5-second grace period in case the server never responds
     const socket = this.ws;
-    setTimeout(() => socket?.close(), 4000);
-    this.processor = null;
-    this.audioContext = null;
-    this.micStream = null;
+    setTimeout(() => {
+      try { socket?.close(); } catch {}
+    }, 5000);
   }
 
   async health(): Promise<{ ready: boolean; reason?: string }> {

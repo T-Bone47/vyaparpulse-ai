@@ -10,5 +10,6 @@
   { "name": "Biscuit", "price": 10.0, "aliases": ["biscuits", "biscuit packet", "parle"] },
   { "name": "Chips", "price": 20.0, "aliases": ["chip", "chips packet", "wafers"] },
   { "name": "Sugar", "price": 45.0, "aliases": ["cheeni", "shakkar"] },
-  { "name": "Rice", "price": 60.0, "aliases": ["chawal", "rise"] }
+  { "name": "Rice", "price": 60.0, "aliases": ["chawal", "rise"] },
+  { "name": "Notebook", "price": 40.0, "aliases": ["notebooks", "note book", "note books", "copy", "copies"] }
 ]

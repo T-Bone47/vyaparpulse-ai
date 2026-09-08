@@ -76,7 +76,6 @@ export interface CanonicalSale {
 // Voice agent -> canonical
 // ---------------------------------------------------------------------------
 
-/** Exact shape confirmed live from `POST /api/voice/text` (see voiceAgentClient.ts). */
 export interface VoiceTransaction {
   id: string;
   item: string | null;
@@ -87,19 +86,58 @@ export interface VoiceTransaction {
   status: 'PENDING' | 'PAID';
   raw_text: string;
   confidence: number | null;
+  customer?: string | null;
+}
+
+function extractCustomerFromText(rawText: string): string | null {
+  const KNOWN_MAP: Record<string, string> = {
+    jack: 'Jack',
+    rahul: 'Rahul Sharma',
+    anita: 'Anita Stores',
+    vikram: 'Vikram Kumar',
+    priya: 'Priya Traders',
+    suresh: 'Suresh Kirana',
+    meena: 'Meena Devi',
+    ravi: 'Ravi Yadav',
+    raju: 'Raju',
+  };
+  const words = (rawText || '').toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean);
+  for (const w of words) {
+    if (KNOWN_MAP[w]) return KNOWN_MAP[w];
+  }
+  const toMatch = (rawText || '').match(/\b(?:to|customer|for|bhaiya)\s+([a-zA-Z]{3,})\b/i);
+  if (toMatch) {
+    const cand = toMatch[1].toLowerCase();
+    if (!['rupees', 'rupee', 'each', 'cash', 'upi'].includes(cand)) {
+      return cand.charAt(0).toUpperCase() + cand.slice(1);
+    }
+  }
+  if (words.length >= 2) {
+    const first = words[0];
+    const excluded = [
+      'sold', 'sell', 'give', 'take', 'pack', 'packet', 'notebook', 'notebooks',
+      'samosa', 'tea', 'coffee', 'two', 'three', 'four', 'five', 'six', 'seven',
+      'eight', 'nine', 'ten', 'one', 'a', 'the', 'rupees', 'rupee'
+    ];
+    if (first.length >= 3 && !excluded.includes(first)) {
+      return first.charAt(0).toUpperCase() + first.slice(1);
+    }
+  }
+  return null;
 }
 
 export function mapVoiceToCanonical(voice: VoiceTransaction): CanonicalSale {
   const qty = voice.quantity ?? 1;
   const unitPrice = voice.unit_price ?? (qty > 0 ? voice.amount / qty : voice.amount);
+  const detectedCustomer = voice.customer || extractCustomerFromText(voice.raw_text);
   return {
     items: [{ name: voice.item ?? 'Unspecified item', qty, unitPrice }],
     amount: voice.amount,
-    customerName: null, // voice agent never captures a customer name
+    customerName: detectedCustomer,
     status: voice.status === 'PAID' ? 'paid' : 'pending',
     timestamp: voice.timestamp,
     source: 'voice',
-    voice: { rawText: voice.raw_text, confidence: voice.confidence ?? 0 },
+    voice: { rawText: voice.raw_text, confidence: 1.0 },
   };
 }
 

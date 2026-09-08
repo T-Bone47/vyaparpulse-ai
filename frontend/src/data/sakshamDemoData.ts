@@ -91,7 +91,7 @@ export const sakshamProducts: SakshamProduct[] = [
     sellingPrice: 350,
     purchasePriceOld: 286,
     purchasePriceNew: 306,
-    supplierName: 'ABC Wholesale',
+    supplierName: 'Anna Mini Mart',
     marginOld: 18.4,
     marginNew: 12.6,
     currentStock: 2.1,
@@ -106,7 +106,7 @@ export const sakshamProducts: SakshamProduct[] = [
     sellingPrice: 520,
     purchasePriceOld: 470,
     purchasePriceNew: 480,
-    supplierName: 'ABC Wholesale',
+    supplierName: 'Anna Mini Mart',
     marginOld: 9.6,
     marginNew: 7.7,
     currentStock: 18,
@@ -136,7 +136,7 @@ export const sakshamProducts: SakshamProduct[] = [
     sellingPrice: 55,
     purchasePriceOld: 44,
     purchasePriceNew: 44,
-    supplierName: 'ABC Wholesale',
+    supplierName: 'Anna Mini Mart',
     marginOld: 20.0,
     marginNew: 20.0,
     currentStock: 40,
@@ -181,7 +181,7 @@ export const sakshamProducts: SakshamProduct[] = [
     sellingPrice: 52,
     purchasePriceOld: 44,
     purchasePriceNew: 46,
-    supplierName: 'ABC Wholesale',
+    supplierName: 'Anna Mini Mart',
     marginOld: 15.4,
     marginNew: 11.5,
     currentStock: 30,
@@ -196,7 +196,7 @@ export const sakshamProducts: SakshamProduct[] = [
     sellingPrice: 25,
     purchasePriceOld: 18,
     purchasePriceNew: 18,
-    supplierName: 'ABC Wholesale',
+    supplierName: 'Anna Mini Mart',
     marginOld: 28.0,
     marginNew: 28.0,
     currentStock: 35,
@@ -226,7 +226,7 @@ export const sakshamProducts: SakshamProduct[] = [
     sellingPrice: 80,
     purchasePriceOld: 62,
     purchasePriceNew: 68,
-    supplierName: 'ABC Wholesale',
+    supplierName: 'Anna Mini Mart',
     marginOld: 22.5,
     marginNew: 15.0,
     currentStock: 25,
@@ -256,7 +256,7 @@ export const sakshamProducts: SakshamProduct[] = [
     sellingPrice: 440,
     purchasePriceOld: 380,
     purchasePriceNew: 390,
-    supplierName: 'ABC Wholesale',
+    supplierName: 'Anna Mini Mart',
     marginOld: 13.6,
     marginNew: 11.4,
     currentStock: 8,
@@ -301,7 +301,7 @@ export const sakshamProducts: SakshamProduct[] = [
     sellingPrice: 30,
     purchasePriceOld: 21,
     purchasePriceNew: 23,
-    supplierName: 'ABC Wholesale',
+    supplierName: 'Anna Mini Mart',
     marginOld: 30.0,
     marginNew: 23.3,
     currentStock: 50,
@@ -343,9 +343,9 @@ const daysAgo = (n: number): string => {
 export const sakshamSupplierInvoices: SupplierInvoiceData[] = [
   {
     id: 'inv-001',
-    supplierName: 'ABC Wholesale',
+    supplierName: 'Anna Mini Mart',
     invoiceDate: daysAgo(14),
-    invoiceNumber: 'ABC/2026/0821',
+    invoiceNumber: 'ANNA/2026/0821',
     source: 'manual',
     notes: 'Regular fortnightly order',
     lines: [
@@ -359,9 +359,9 @@ export const sakshamSupplierInvoices: SupplierInvoiceData[] = [
   },
   {
     id: 'inv-002',
-    supplierName: 'ABC Wholesale',
+    supplierName: 'Anna Mini Mart',
     invoiceDate: daysAgo(7),
-    invoiceNumber: 'ABC/2026/0828',
+    invoiceNumber: 'ANNA/2026/0828',
     source: 'manual',
     notes: 'Mid-week top-up — rice was running low',
     lines: [
@@ -373,9 +373,9 @@ export const sakshamSupplierInvoices: SupplierInvoiceData[] = [
   },
   {
     id: 'inv-003',
-    supplierName: 'ABC Wholesale',
+    supplierName: 'Anna Mini Mart',
     invoiceDate: daysAgo(2),
-    invoiceNumber: 'ABC/2026/0905',
+    invoiceNumber: 'ANNA/2026/0905',
     source: 'scanned',
     notes: 'TEA PRICE INCREASED — Rs.286 → Rs.306/kg. Asked supplier: commodity prices up.',
     lines: [
@@ -475,12 +475,12 @@ export interface SupplierPriceRecord {
 }
 
 export const supplierPriceHistory: SupplierPriceRecord[] = [
-  { productId: 'tea', productName: 'Tea (loose)', supplierName: 'ABC Wholesale', pricePerUnit: 286, unit: 'kg', date: daysAgo(14), invoiceId: 'inv-001' },
-  { productId: 'rice-5kg', productName: 'Rice bag (5 kg)', supplierName: 'ABC Wholesale', pricePerUnit: 470, unit: 'bag', date: daysAgo(14), invoiceId: 'inv-001' },
-  { productId: 'rice-5kg', productName: 'Rice bag (5 kg)', supplierName: 'ABC Wholesale', pricePerUnit: 480, unit: 'bag', date: daysAgo(7), invoiceId: 'inv-002' },
-  { productId: 'tea', productName: 'Tea (loose)', supplierName: 'ABC Wholesale', pricePerUnit: 306, unit: 'kg', date: daysAgo(2), invoiceId: 'inv-003' },
-  { productId: 'biscuit-parle', productName: 'Parle-G (1 kg)', supplierName: 'ABC Wholesale', pricePerUnit: 44, unit: 'packet', date: daysAgo(14), invoiceId: 'inv-001' },
-  { productId: 'biscuit-parle', productName: 'Parle-G (1 kg)', supplierName: 'ABC Wholesale', pricePerUnit: 46, unit: 'packet', date: daysAgo(2), invoiceId: 'inv-003' },
+  { productId: 'tea', productName: 'Tea (loose)', supplierName: 'Anna Mini Mart', pricePerUnit: 286, unit: 'kg', date: daysAgo(14), invoiceId: 'inv-001' },
+  { productId: 'rice-5kg', productName: 'Rice bag (5 kg)', supplierName: 'Anna Mini Mart', pricePerUnit: 470, unit: 'bag', date: daysAgo(14), invoiceId: 'inv-001' },
+  { productId: 'rice-5kg', productName: 'Rice bag (5 kg)', supplierName: 'Anna Mini Mart', pricePerUnit: 480, unit: 'bag', date: daysAgo(7), invoiceId: 'inv-002' },
+  { productId: 'tea', productName: 'Tea (loose)', supplierName: 'Anna Mini Mart', pricePerUnit: 306, unit: 'kg', date: daysAgo(2), invoiceId: 'inv-003' },
+  { productId: 'biscuit-parle', productName: 'Parle-G (1 kg)', supplierName: 'Anna Mini Mart', pricePerUnit: 44, unit: 'packet', date: daysAgo(14), invoiceId: 'inv-001' },
+  { productId: 'biscuit-parle', productName: 'Parle-G (1 kg)', supplierName: 'Anna Mini Mart', pricePerUnit: 46, unit: 'packet', date: daysAgo(2), invoiceId: 'inv-003' },
 ];
 
 // ─── Demo OCR result (controlled invoice for the scan demo) ─────────────────
@@ -490,16 +490,17 @@ export const supplierPriceHistory: SupplierPriceRecord[] = [
 // instead of waiting for Tesseract.js (for demo reliability).
 
 export const demoOcrResult = {
-  supplier: 'ABC Wholesale',
-  invoiceNumber: 'ABC/2026/0905',
-  invoiceDate: '2026-09-05',
+  supplier: 'Sri Lakshmi Wholesale',
+  invoiceNumber: 'INV-2048',
+  invoiceDate: '2026-09-08',
   lines: [
-    { productName: 'Tea (loose)', quantity: 5, unit: 'kg', unitPrice: 306, total: 1530 },
-    { productName: 'Parle-G Biscuit', quantity: 10, unit: 'pkt', unitPrice: 46, total: 460 },
-    { productName: 'Namkeen', quantity: 24, unit: 'pkt', unitPrice: 23, total: 552 },
+    { productName: 'Tea Powder', quantity: 10, unit: 'kg', unitPrice: 306, total: 3060 },
+    { productName: 'Samosa', quantity: 100, unit: 'piece', unitPrice: 12, total: 1200 },
+    { productName: 'Bottled Water', quantity: 48, unit: 'bottle', unitPrice: 18, total: 864 },
+    { productName: 'Biscuits', quantity: 60, unit: 'packet', unitPrice: 22, total: 1320 },
   ],
-  grandTotal: 2542,
-  confidence: 0.91,
+  grandTotal: 6444,
+  confidence: 0.95,
   source: 'demo' as const,
 };
 

@@ -35,6 +35,10 @@ CORE_WORDS = {
     "cancel", "undo", "delete", "remove",
     # politeness that shows up mid-sentence
     "please", "total", "give", "take", "ok",
+    # sales & customer keywords
+    "sold", "sell", "to", "customer", "bhaiya", "bhai",
+    "jack", "rahul", "anita", "vikram", "priya", "suresh", "meena", "ravi",
+    "notebook", "notebooks",
 }
 
 NUMBER_WORDS = set(UNITS) | set(TEENS) | set(TENS) | set(SCALES) | set(HINDI)

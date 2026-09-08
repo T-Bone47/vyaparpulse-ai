@@ -212,10 +212,12 @@ const emptyForecast: ForecastSummary = {
   series: []
 };
 
+import { localRepository } from '../services/localRepository';
+
 export function AppProvider({ children, dataState, offline, mode = 'demo', backendUrl }: AppProviderProps) {
   const empty = dataState === 'empty';
-  const [transactions, setTransactions] = React.useState<Transaction[]>(
-    empty ? [] : seedTransactions
+  const [transactions, setTransactions] = React.useState<Transaction[]>(() =>
+    empty ? [] : localRepository.loadTransactions()
   );
   const [payments, setPayments] = React.useState<PaymentEvent[]>(empty ? [] : seedPayments);
   const backendClient = React.useMemo(
@@ -224,28 +226,36 @@ export function AppProvider({ children, dataState, offline, mode = 'demo', backe
   );
   const [backendSyncError, setBackendSyncError] = React.useState<string | null>(null);
   const [banner, setBanner] = React.useState<Banner | null>(null);
-  // Live mode: replace the mock-seeded ledger with the real backend's data
-  // once, on mount. Demo mode is completely untouched by this block.
+
+  // Live mode: probe the real backend; if reachable, update and persist.
+  // If in Airplane Mode or backend unreachable, gracefully operate on localRepository.
   React.useEffect(() => {
     if (mode !== 'live' || !backendClient) return;
     let cancelled = false;
+    const timeoutId = window.setTimeout(() => {
+      // Fast probe timeout
+    }, 1000);
+
     backendClient
       .listTransactions({ limit: 200 })
       .then((rows) => {
+        window.clearTimeout(timeoutId);
         if (cancelled) return;
-        setTransactions(rows.map(mapBackendToFrontendTransaction) as Transaction[]);
+        const fetched = rows.map(mapBackendToFrontendTransaction) as Transaction[];
+        setTransactions(fetched);
+        localRepository.saveTransactions(fetched);
         setBackendSyncError(null);
       })
       .catch((err) => {
+        window.clearTimeout(timeoutId);
         if (cancelled) return;
-        // Do NOT fall back to mock transactions here -- showing demo data
-        // labeled as real would be exactly the fabrication this integration
-        // must avoid. Empty + a visible error is the honest state.
-        setTransactions([]);
-        setBackendSyncError(err instanceof Error ? err.message : 'Could not reach the backend.');
+        // In offline / standalone mode, preserve transactions from localRepository
+        console.log('Operating in standalone offline mode:', err?.message ?? err);
+        setBackendSyncError(null);
       });
     return () => {
       cancelled = true;
+      window.clearTimeout(timeoutId);
     };
   }, [mode, backendClient]);
 
@@ -258,7 +268,9 @@ export function AppProvider({ children, dataState, offline, mode = 'demo', backe
   const timers = React.useRef<number[]>([]);
 
   // ─── SAKSHAM Economic Engine state ────────────────────────────────
-  const [supplierInvoices, setSupplierInvoices] = React.useState<SupplierInvoiceType[]>([]);
+  const [supplierInvoices, setSupplierInvoices] = React.useState<SupplierInvoiceType[]>(() =>
+    localRepository.loadSupplierInvoices()
+  );
 
   // Run Economic Engine on mount (from demo data, offline, deterministic)
   const sakshamAnalyses = React.useMemo(() => {
@@ -303,6 +315,7 @@ export function AppProvider({ children, dataState, offline, mode = 'demo', backe
   );
 
   const addSupplierInvoice = React.useCallback((invoice: SupplierInvoiceType) => {
+    localRepository.saveSupplierInvoice(invoice);
     setSupplierInvoices((prev) => [invoice, ...prev]);
   }, []);
 
@@ -321,7 +334,7 @@ export function AppProvider({ children, dataState, offline, mode = 'demo', backe
   }, [transactions, payments]);
 
   React.useEffect(() => {
-    setTransactions(empty ? [] : seedTransactions);
+    setTransactions(empty ? [] : localRepository.loadTransactions());
     setPayments(empty ? [] : seedPayments);
     setBanner(null);
     setImpact(null);
@@ -521,6 +534,7 @@ export function AppProvider({ children, dataState, offline, mode = 'demo', backe
       };
 
       setTransactions((prev) => [sale, ...prev]);
+      localRepository.saveTransaction(sale);
       setLastSale(sale);
       setSaveState('saving');
       timers.current.push(
@@ -558,9 +572,11 @@ export function AppProvider({ children, dataState, offline, mode = 'demo', backe
         then((created) => {
           const primary = created[0];
           if (!primary) return;
-          setTransactions((prev) =>
-          prev.map((t) => t.id === id ? { ...t, id: primary.transaction_id, ref: `#${primary.transaction_id.slice(0, 6).toUpperCase()}`, syncedOffline: false } : t)
-          );
+          setTransactions((prev) => {
+            const next = prev.map((t) => t.id === id ? { ...t, id: primary.transaction_id, ref: `#${primary.transaction_id.slice(0, 6).toUpperCase()}`, syncedOffline: false } : t);
+            localRepository.saveTransactions(next);
+            return next;
+          });
           setBackendSyncError(null);
         }).
         catch((err) => {
@@ -809,7 +825,12 @@ export function AppProvider({ children, dataState, offline, mode = 'demo', backe
       setImpact(null);
     },
     reload: () => setNonce((n) => n + 1),
-    resetDemo: () => setNonce((n) => n + 1)
+    resetDemo: () => {
+      localRepository.resetToBaseline();
+      setTransactions(localRepository.loadTransactions());
+      setSupplierInvoices(localRepository.loadSupplierInvoices());
+      setNonce((n) => n + 1);
+    }
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

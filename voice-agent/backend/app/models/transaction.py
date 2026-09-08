@@ -19,6 +19,7 @@ class Transaction(BaseModel):
     status: TransactionStatus = TransactionStatus.pending
     raw_text: str
     confidence: Optional[float] = None
+    customer: Optional[str] = None
 
     def age_seconds(self, when: Optional[datetime] = None) -> float:
         now = when or datetime.now(timezone.utc)

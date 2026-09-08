@@ -116,7 +116,7 @@ def test_json_contract_matches_flutter_side(extractor):
     payload = extractor.extract("two samosas for 50 rupees").transaction.model_dump(mode="json")
     assert set(payload) == {
         "id", "item", "quantity", "amount", "unit_price", "timestamp", "status",
-        "raw_text", "confidence",
+        "raw_text", "confidence", "customer",
     }
     assert payload["status"] == "PENDING"
 

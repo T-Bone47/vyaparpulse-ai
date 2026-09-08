@@ -140,6 +140,7 @@ class TransactionExtractor:
         numbers = find_numbers(text)
         item = self._find_item(text) or self._guess_item(text, numbers)
         heard = self._find_amount_number(text, numbers, item)
+        customer = self._find_customer(text, item, numbers)
 
         quantity, amount, unit_price = self._resolve(text, numbers, item, heard)
 
@@ -171,8 +172,53 @@ class TransactionExtractor:
                 status=TransactionStatus.pending,
                 raw_text=raw_text.strip(),
                 confidence=confidence,
+                customer=customer,
             )
         )
+
+    def _find_customer(
+        self, text: str, item: _ItemHit | None, numbers: list[SpokenNumber]
+    ) -> str | None:
+        KNOWN_CUSTOMERS = {
+            "jack": "Jack",
+            "rahul": "Rahul Sharma",
+            "anita": "Anita Stores",
+            "vikram": "Vikram Kumar",
+            "priya": "Priya Traders",
+            "suresh": "Suresh Kirana",
+            "meena": "Meena Devi",
+            "ravi": "Ravi Yadav",
+            "raju": "Raju",
+            "sharma": "Rahul Sharma",
+        }
+        words = text.split()
+        for w in words:
+            clean = re.sub(r'[^a-zA-Z]', '', w).lower()
+            if clean in KNOWN_CUSTOMERS:
+                return KNOWN_CUSTOMERS[clean]
+
+        m = re.search(r'\b(?:to|customer|bhaiya)\s+([a-zA-Z]{3,})\b', text, re.IGNORECASE)
+        if m:
+            cand = m.group(1).lower()
+            if cand not in NOT_AN_ITEM and cand not in {"rupees", "rupee", "each", "cash", "upi"}:
+                return cand.capitalize()
+
+        if len(words) >= 2:
+            first = re.sub(r'[^a-zA-Z]', '', words[0]).lower()
+            product_terms = {p.name.lower() for p in self.products}
+            for p in self.products:
+                for a in p.aliases:
+                    product_terms.update(a.lower().split())
+            if (
+                len(first) >= 3
+                and first not in NOT_AN_ITEM
+                and first not in _NUMBER_WORDS
+                and first not in product_terms
+                and first not in {"sold", "sell", "give", "take", "pack", "packet", "notebook", "notebooks"}
+            ):
+                if item is None or item.start > len(words[0]):
+                    return first.capitalize()
+        return None
 
     # -- deciding what the numbers meant ---------------------------------
 

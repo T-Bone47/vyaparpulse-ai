@@ -15,6 +15,7 @@ import { sampleParsedSale } from '../data/mockData';
 import { formatRupees, itemSummary } from '../utils/format';
 import { useApp } from '../contexts/AppContext';
 import { VoiceAgentClient, type VoiceAgentEvent } from '../services/voiceAgentClient';
+import { OfflineVoiceAdapter } from '../services/offlineVoiceAdapter';
 import { mapVoiceToCanonical } from '../services/canonicalTransaction';
 import type { ChangeImpact, LineItem, PaymentMethod, Transaction } from '../types';
 
@@ -36,13 +37,26 @@ export function RecordSale() {
   const [voiceConfidence, setVoiceConfidence] = React.useState<number | null>(null);
   const [voiceError, setVoiceError] = React.useState<string | null>(null);
   const timers = React.useRef<number[]>([]);
+  const autoStopTimer = React.useRef<number | null>(null);
+  const activeModeRef = React.useRef<'remote' | 'offline'>('remote');
+  const offlineVoiceAdapterRef = React.useRef(new OfflineVoiceAdapter());
   const voiceClient = React.useMemo(
     () => (mode === 'live' ? new VoiceAgentClient(DEFAULT_VOICE_URL) : null),
     [mode]
   );
 
+  const clearAutoTimers = React.useCallback(() => {
+    if (autoStopTimer.current) {
+      window.clearTimeout(autoStopTimer.current);
+      autoStopTimer.current = null;
+    }
+  }, []);
+
   React.useEffect(
-    () => () => timers.current.forEach((t) => window.clearTimeout(t)),
+    () => () => {
+      timers.current.forEach((t) => window.clearTimeout(t));
+      if (autoStopTimer.current) window.clearTimeout(autoStopTimer.current);
+    },
     []
   );
 
@@ -76,53 +90,91 @@ export function RecordSale() {
     timers.current.push(t);
   };
 
-  // --- LIVE MODE: the real voice agent, same UI/phases as demo mode ---
+  const finishListeningLiveRef = React.useRef<() => void>(() => {});
+
+  // --- LIVE MODE: dual-mode voice (remote voice agent -> local on-device fallback) ---
   const startListeningLive = async () => {
+    clearAutoTimers();
     setPhase('listening');
     setTranscript('');
     setVoiceError(null);
-    if (!voiceClient) return;
-    try {
-      await voiceClient.startListening((event: VoiceAgentEvent) => {
-        if (event.type === 'partial' || event.type === 'wake') {
-          setTranscript(event.text);
-        } else if (event.type === 'heard') {
-          setTranscript(event.text);
-          setPhase('parsing');
-        } else if (event.type === 'result') {
-          setTranscript(event.transcript);
-          if (event.cancelled) {
-            setPhase('idle');
-            return;
-          }
-          if (!event.accepted || !event.transaction) {
-            // Never guess -- an unaccepted result goes back to idle with the
-            // reason surfaced, not a fabricated review card.
-            setVoiceError(event.reason || "Didn't catch a clear item and amount -- try again.");
-            setPhase('idle');
-            return;
-          }
-          const canonical = mapVoiceToCanonical(event.transaction);
-          setItems(canonical.items.map((i) => ({ name: i.name, qty: i.qty, unitPrice: i.unitPrice })));
-          setVoiceConfidence(canonical.voice?.confidence ?? null);
-          setAmbiguous(false); // voice agent doesn't do customer-name disambiguation; that's the frontend's own existing feature
-          setCustomerName(null);
-          setPhase('review');
-        } else if (event.type === 'error') {
-          setVoiceError(event.message);
+
+    // Safety timeout: auto-finalize after 5 seconds if merchant doesn't tap stop
+    autoStopTimer.current = window.setTimeout(() => {
+      finishListeningLiveRef.current();
+    }, 5000);
+
+    const handleEvent = (event: VoiceAgentEvent) => {
+      if (event.type === 'partial' || event.type === 'wake' || event.type === 'heard') {
+        setTranscript(event.text);
+        if (event.text && event.text.trim()) {
+          clearAutoTimers();
+          autoStopTimer.current = window.setTimeout(() => {
+            finishListeningLiveRef.current();
+          }, 2000);
         }
-      });
-    } catch (err) {
+      } else if (event.type === 'result') {
+        clearAutoTimers();
+        setTranscript(event.transcript);
+        if (event.cancelled) {
+          setPhase('idle');
+          return;
+        }
+        if (!event.accepted || !event.transaction) {
+          setVoiceError("Didn't catch the sale details.");
+          setPhase('idle');
+          return;
+        }
+        const canonical = mapVoiceToCanonical(event.transaction);
+        setItems(canonical.items.map((i) => ({ name: i.name, qty: i.qty, unitPrice: i.unitPrice })));
+        setVoiceConfidence(canonical.voice?.confidence ?? null);
+        setAmbiguous(false);
+        setCustomerName(canonical.customerName);
+        setPhase('review');
+      } else if (event.type === 'error') {
+        clearAutoTimers();
+        setVoiceError("Didn't catch the sale details.");
+        setPhase('idle');
+      }
+    };
+
+    if (voiceClient) {
+      try {
+        activeModeRef.current = 'remote';
+        await voiceClient.startListening(handleEvent);
+        return;
+      } catch (remoteErr) {
+        console.log('Remote voice agent unreachable; attempting offline voice recognition.', remoteErr);
+      }
+    }
+
+    // Fallback: On-device offline voice recognition
+    activeModeRef.current = 'offline';
+    try {
+      await offlineVoiceAdapterRef.current.startListening(handleEvent);
+    } catch (offlineErr) {
+      clearAutoTimers();
       setPhase('idle');
-      setVoiceError(err instanceof Error ? err.message : 'Could not reach the voice agent.');
+      setVoiceError("Didn't catch the sale details.");
     }
   };
 
-  const finishListeningLive = () => {
-    voiceClient?.stopListening();
-    // Phase transition happens from the 'result' event above, not here --
-    // the server decides when the utterance is actually done being parsed.
-  };
+  const finishListeningLive = React.useCallback(() => {
+    clearAutoTimers();
+    setPhase('parsing');
+    if (activeModeRef.current === 'remote') {
+      voiceClient?.stopListening();
+    } else {
+      offlineVoiceAdapterRef.current.stopListening();
+    }
+    // Safety timeout in case backend/socket never responds (never hang on 'Reading your sale...')
+    autoStopTimer.current = window.setTimeout(() => {
+      setPhase('idle');
+      setVoiceError("Didn't catch the sale details.");
+    }, 4000);
+  }, [clearAutoTimers, voiceClient]);
+
+  finishListeningLiveRef.current = finishListeningLive;
 
   const startListening = mode === 'live' ? startListeningLive : startListeningDemo;
   const finishListening = mode === 'live' ? finishListeningLive : finishListeningDemo;
@@ -182,11 +234,34 @@ export function RecordSale() {
                   : 'Speech recognition is not wired up in this build. Tapping the mic replays a sample sentence so the capture and confirmation flow can be shown.'}
               </PrototypeNote> :
           null}
-            {voiceError ?
-          <div className="rounded-vp border border-red-200 bg-red-50 p-3 text-vp-body font-semibold text-red-700">
-                {voiceError}
-              </div> :
-          null}
+            {voiceError ? (
+              <div className="rounded-vp border border-red-200 bg-red-50 p-4 text-center">
+                <p className="text-vp-body font-semibold text-red-700">{voiceError}</p>
+                <div className="mt-3 flex items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVoiceError(null);
+                      startListening();
+                    }}
+                    className="vp-focus rounded-vp bg-vp-brand px-4 py-2 text-vp-label font-bold text-vp-ink-inv shadow-sm transition hover:opacity-90 active:scale-95"
+                  >
+                    RETRY
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVoiceError(null);
+                      setTranscript('');
+                      setPhase('idle');
+                    }}
+                    className="vp-focus rounded-vp border border-vp-line-strong bg-vp-surface px-4 py-2 text-vp-label font-bold text-vp-ink transition hover:bg-vp-surface-soft active:scale-95"
+                  >
+                    CANCEL
+                  </button>
+                </div>
+              </div>
+            ) : null}
           </div> :
         null}
 

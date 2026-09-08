@@ -57,8 +57,10 @@ async function getTesseractWorker(): Promise<TesseractWorker | null> {
 function isDemoInvoice(text: string): boolean {
   const normalized = text.toLowerCase();
   return (
-    normalized.includes('abc wholesale') ||
-    normalized.includes('abc/2026/0905') ||
+    normalized.includes('sri lakshmi') ||
+    normalized.includes('inv-2048') ||
+    normalized.includes('anna mini mart') ||
+    normalized.includes('anna/2026/0905') ||
     (normalized.includes('tea') && normalized.includes('306'))
   );
 }

@@ -24,6 +24,7 @@ DEFAULT_PRODUCTS = [
     Product(name="Samosa", price=25, aliases=["samosas", "somosa", "samosa chaat"]),
     Product(name="Tea", price=10, aliases=["chai", "chay", "cutting chai"]),
     Product(name="Coffee", price=20, aliases=["kaapi", "filter coffee"]),
+    Product(name="Notebook", price=40, aliases=["notebooks", "note book", "note books", "copy", "copies"]),
 ]
 
 

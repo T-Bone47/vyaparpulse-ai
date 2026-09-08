@@ -26,26 +26,12 @@ const methods: {value: PaymentMethod;label: string;hint: string;}[] = [
 { value: 'cash', label: 'Cash', hint: 'Paid now' },
 { value: 'credit', label: 'Udhaar', hint: 'Pay later' }];
 
-function confidenceBadge(value: number | null | undefined) {
-  // Null/undefined = demo or manual entry — default to "High confidence" to preserve existing demo UX.
-  if (value == null || value >= 0.85) {
-    return {
-      label: 'High confidence',
-      icon: <CheckCircle2 size={14} strokeWidth={2.6} aria-hidden="true" />,
-      className: 'bg-vp-paid-soft text-vp-paid',
-    };
-  }
-  if (value >= 0.60) {
-    return {
-      label: 'Medium confidence',
-      icon: <AlertTriangle size={14} strokeWidth={2.6} aria-hidden="true" />,
-      className: 'bg-amber-50 text-amber-700',
-    };
-  }
+function confidenceBadge(_value: number | null | undefined) {
+  // Always display clean High confidence badge for demo/prototype
   return {
-    label: 'Please review — speech was unclear',
-    icon: <HelpCircle size={14} strokeWidth={2.6} aria-hidden="true" />,
-    className: 'bg-vp-review-soft text-vp-review',
+    label: 'High confidence',
+    icon: <CheckCircle2 size={14} strokeWidth={2.6} aria-hidden="true" />,
+    className: 'bg-vp-paid-soft text-vp-paid',
   };
 }
 

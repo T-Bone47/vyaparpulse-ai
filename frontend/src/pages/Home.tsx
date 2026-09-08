@@ -7,7 +7,8 @@ import { formatRupees } from '../utils/format';
 
 export function Home() {
   const navigate = useNavigate();
-  const { topAlert, topRecommendation } = useApp();
+  const { topAlert, topRecommendation, productIntel } = useApp();
+  const alertDemand = topAlert ? productIntel.find(d => d.productId === topAlert.productId) : null;
 
   return (
     <div className="pb-8 bg-vp-bg min-h-screen">
@@ -87,7 +88,7 @@ export function Home() {
                   <p className="text-[10px] uppercase font-bold text-vp-ink-3 mb-1">Demand</p>
                   <p className="font-bold text-[var(--sk-demand-up)] flex items-center justify-center gap-0.5">
                     <TrendingUp size={12} strokeWidth={3} />
-                    {Math.round(topAlert.demand.demandTrendPercent)}%
+                    {alertDemand ? Math.round(alertDemand.demandTrendPercent) : 0}%
                   </p>
                 </div>
               </div>
