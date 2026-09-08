@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.vyaparpulse.app',
-  appName: 'VyaparPulse',
+  appName: 'SAKSHAM',
   webDir: 'dist',
   server: {
     // For development with Android emulator pointing to host machine:
