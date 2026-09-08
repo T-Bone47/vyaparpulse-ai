@@ -22,8 +22,8 @@ import type {
   SakshamResponse,
   StockoutPrediction,
 } from '../types';
-import type { ProductAnalysis } from './economicEngine';
-import { formatRupees } from '../utils/format';
+import type { ProductAnalysis } from './economicEngine.ts';
+import { formatRupees } from '../utils/format.ts';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Response templates
@@ -239,11 +239,35 @@ export class LocalReasoner {
     analyses: ProductAnalysis[],
     computedOffline: boolean,
   ): SakshamResponse {
-    const target = intent.productId
-      ? analyses.find((a) => a.product.id === intent.productId)
-      : analyses
-          .filter((a) => a.stockout.isUrgent)
-          .sort((a, b) => a.stockout.daysUntilStockout - b.stockout.daysUntilStockout)[0];
+    let target: ProductAnalysis | undefined;
+
+    if (intent.productId) {
+      target = analyses.find((a) => a.product.id === intent.productId);
+      if (!target) {
+        return {
+          intent,
+          headline: 'Product is not tracked in catalog',
+          explanation: 'We do not have inventory or sales data recorded for that product.',
+          evidence: [],
+          computedOffline,
+        };
+      }
+    } else {
+      const raw = (intent.rawText || '').toLowerCase();
+      const specificMatch = raw.match(/why\s+(?:is\s+)?(?:my\s+)?([a-z0-9_-]+)\s+(?:stock|inventory)/i);
+      if (specificMatch && specificMatch[1] && !['the', 'my', 'this', 'our', 'all'].includes(specificMatch[1])) {
+        return {
+          intent,
+          headline: `Product "${specificMatch[1]}" is not tracked`,
+          explanation: `We do not have inventory or demand data recorded for "${specificMatch[1]}". Only catalog products are tracked.`,
+          evidence: [],
+          computedOffline,
+        };
+      }
+      target = analyses
+        .filter((a) => a.stockout.isUrgent)
+        .sort((a, b) => a.stockout.daysUntilStockout - b.stockout.daysUntilStockout)[0];
+    }
 
     if (!target) {
       return {

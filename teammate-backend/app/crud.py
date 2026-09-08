@@ -11,7 +11,15 @@ from app.models import utcnow
 # ------------------------------ Transactions ---------------------------------
 
 def create_transaction(db: Session, payload: schemas.TransactionCreate) -> models.Transaction:
+    if payload.transaction_id:
+        existing = db.query(models.Transaction).filter(
+            models.Transaction.transaction_id == payload.transaction_id
+        ).first()
+        if existing:
+            return existing
+
     txn = models.Transaction(
+        transaction_id=payload.transaction_id if payload.transaction_id else models._uuid(),
         merchant_id=payload.merchant_id or DEFAULT_MERCHANT_ID,
         customer_name=payload.customer_name,
         item=payload.item,

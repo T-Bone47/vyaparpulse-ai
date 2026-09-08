@@ -108,6 +108,7 @@ export function mapVoiceToCanonical(voice: VoiceTransaction): CanonicalSale {
 // ---------------------------------------------------------------------------
 
 export interface BackendTransactionCreate {
+  transaction_id?: string;
   merchant_id?: string;
   customer_name?: string | null;
   item: string;
@@ -124,7 +125,10 @@ export function mapCanonicalToBackendRequests(
   sale: CanonicalSale,
   merchantId?: string
 ): BackendTransactionCreate[] {
-  return sale.items.map((item) => ({
+  return sale.items.map((item, idx) => ({
+    transaction_id: sale.backendTransactionId
+      ? (sale.items.length === 1 ? sale.backendTransactionId : `${sale.backendTransactionId}-${idx}`)
+      : undefined,
     merchant_id: merchantId,
     customer_name: sale.customerName,
     item: item.name,

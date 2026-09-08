@@ -545,6 +545,7 @@ export function AppProvider({ children, dataState, offline, mode = 'demo', backe
         // gap #2) -- one POST per line item, reconciled back onto the SAME
         // local optimistic card by matching on the temp id below.
         const canonical: CanonicalSale = {
+          backendTransactionId: id,
           items: input.items,
           amount,
           customerName: input.customerName,

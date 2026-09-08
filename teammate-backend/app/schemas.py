@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, ConfigDict
 
 class TransactionCreate(BaseModel):
     """Payload sent by the voice-agent module when a new sale is spoken out."""
+    transaction_id: Optional[str] = None
     merchant_id: Optional[str] = None  # falls back to DEFAULT_MERCHANT_ID if omitted
     customer_name: Optional[str] = None  # who the sale was made to
     item: str

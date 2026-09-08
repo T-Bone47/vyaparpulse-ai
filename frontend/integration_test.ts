@@ -11,7 +11,7 @@ import { BackendApiClient } from './src/services/backendClient.ts';
 import { mapVoiceToCanonical, mapCanonicalToBackendRequests } from './src/services/canonicalTransaction.ts';
 
 const VOICE_URL = process.env.VOICE_URL ?? 'http://127.0.0.1:8203';
-const BACKEND_URL = process.env.BACKEND_URL ?? 'http://127.0.0.1:8202';
+const BACKEND_URL = process.env.BACKEND_URL ?? 'http://127.0.0.1:8000';
 
 async function main() {
   const voice = new VoiceAgentClient(VOICE_URL);

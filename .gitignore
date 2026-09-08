@@ -6,3 +6,12 @@ dist/
 .DS_Store
 *.db
 *.log
+voice-agent/backend/models/
+frontend/node_modules/
+frontend/dist/
+frontend/android/.gradle/
+frontend/android/build/
+frontend/android/app/build/
+*.pyc
+*.zip
+

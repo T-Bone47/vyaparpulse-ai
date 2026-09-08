@@ -270,7 +270,7 @@ def create_invoice(
         supplier_name=payload.supplier_name,
         invoice_number=payload.invoice_number,
         invoice_date=payload.invoice_date,
-        line_items=[l.dict() for l in payload.line_items],
+        line_items=[l.model_dump() for l in payload.line_items],
         grand_total=grand_total,
         source=payload.source,
         ocr_confidence=payload.ocr_confidence,

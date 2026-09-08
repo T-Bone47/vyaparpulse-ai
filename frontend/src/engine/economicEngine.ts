@@ -250,37 +250,44 @@ export class StockoutPredictor {
     }
 
     const daysUntilStockout =
-      Math.round((inventory.currentStock / dailyDemand) * 1000) / 1000;
+      !isFinite(inventory.currentStock) || !isFinite(dailyDemand) || dailyDemand <= 0
+        ? 999
+        : Math.round((Math.max(0, inventory.currentStock) / dailyDemand) * 1000) / 1000;
 
-    const stockoutAt = new Date(referenceTime);
-    stockoutAt.setTime(
-      stockoutAt.getTime() + daysUntilStockout * 24 * 60 * 60 * 1000,
-    );
+    let stockoutDate = '';
+    let stockoutTimeEstimate = 'Sufficient stock';
 
-    const stockoutDate = stockoutAt.toISOString().split('T')[0];
+    if (daysUntilStockout > 365) {
+      stockoutTimeEstimate = 'In > 1 year';
+      const safeFuture = new Date(referenceTime.getTime() + 365 * 24 * 60 * 60 * 1000);
+      stockoutDate = safeFuture.toISOString().split('T')[0];
+    } else {
+      const stockoutAt = new Date(referenceTime.getTime() + daysUntilStockout * 24 * 60 * 60 * 1000);
+      stockoutDate = stockoutAt.toISOString().split('T')[0];
 
-    // Human-readable time estimate
-    const stockoutHour = stockoutAt.getHours();
-    const stockoutMin = stockoutAt.getMinutes();
-    const ampm = stockoutHour >= 12 ? 'PM' : 'AM';
-    const hour12 = stockoutHour % 12 || 12;
-    const timeStr = `${hour12}:${stockoutMin.toString().padStart(2, '0')} ${ampm}`;
+      // Human-readable time estimate
+      const stockoutHour = stockoutAt.getHours();
+      const stockoutMin = stockoutAt.getMinutes();
+      const ampm = stockoutHour >= 12 ? 'PM' : 'AM';
+      const hour12 = stockoutHour % 12 || 12;
+      const timeStr = `${hour12}:${stockoutMin.toString().padStart(2, '0')} ${ampm}`;
 
-    const today = new Date(referenceTime);
-    today.setHours(0, 0, 0, 0);
-    const stockoutDay = new Date(stockoutAt);
-    stockoutDay.setHours(0, 0, 0, 0);
-    const diffDays = Math.round(
-      (stockoutDay.getTime() - today.getTime()) / (1000 * 60 * 60 * 24),
-    );
+      const today = new Date(referenceTime);
+      today.setHours(0, 0, 0, 0);
+      const stockoutDay = new Date(stockoutAt);
+      stockoutDay.setHours(0, 0, 0, 0);
+      const diffDays = Math.round(
+        (stockoutDay.getTime() - today.getTime()) / (1000 * 60 * 60 * 24),
+      );
 
-    let dayLabel: string;
-    if (diffDays === 0) dayLabel = 'Today';
-    else if (diffDays === 1) dayLabel = 'Tomorrow';
-    else if (diffDays === 2) dayLabel = 'Day after tomorrow';
-    else dayLabel = `In ${diffDays} days`;
+      let dayLabel: string;
+      if (diffDays === 0) dayLabel = 'Today';
+      else if (diffDays === 1) dayLabel = 'Tomorrow';
+      else if (diffDays === 2) dayLabel = 'Day after tomorrow';
+      else dayLabel = `In ${diffDays} days`;
 
-    const stockoutTimeEstimate = `${dayLabel} ~${timeStr}`;
+      stockoutTimeEstimate = `${dayLabel} ~${timeStr}`;
+    }
 
     const isUrgent = daysUntilStockout <= product.safetyStockDays;
     const riskLevel: StockoutPrediction['riskLevel'] =
@@ -422,9 +429,17 @@ export class MarginEngine {
       .filter((p) => p.productId === product.id)
       .sort((a, b) => a.date.localeCompare(b.date));
 
-    const currentMarginPercent = product.marginNew;
+    const currentMarginPercent =
+      product.marginNew !== undefined
+        ? product.marginNew
+        : product.sellingPrice > 0
+        ? Math.round(((product.sellingPrice - product.purchasePriceNew) / product.sellingPrice) * 1000) / 10
+        : 0;
+
     const previousMarginPercent =
-      product.marginOld !== product.marginNew ? product.marginOld : null;
+      product.marginOld !== undefined && product.marginOld !== product.marginNew
+        ? product.marginOld
+        : null;
 
     const marginChange =
       previousMarginPercent !== null
