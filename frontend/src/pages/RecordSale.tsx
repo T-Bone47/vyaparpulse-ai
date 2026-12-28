@@ -1,7 +1,9 @@
+import { native, vigil } from '../services/recognition';
+import { ClientExtractor } from '../engine/clientExtractor';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { CheckCircle2, Clock, CloudOff } from 'lucide-react';
+import { CheckCircle2, CloudOff } from 'lucide-react';
 import { AppBar } from '../components/shell/AppBar';
 import { VoiceCapture } from '../components/sell/VoiceCapture';
 import { SaleReviewCard } from '../components/sell/SaleReviewCard';
@@ -22,14 +24,14 @@ import type { ChangeImpact, LineItem, PaymentMethod, Transaction } from '../type
 type Phase = 'idle' | 'listening' | 'parsing' | 'review' | 'manual' | 'saved';
 
 const TRANSCRIPT = sampleParsedSale.transcript;
-const DEFAULT_VOICE_URL = (import.meta as any).env?.VITE_VOICE_URL ?? 'http://127.0.0.1:8203';
+const DEFAULT_VOICE_URL = import.meta.env.VITE_VOICE_URL;
 
 export function RecordSale() {
   const navigate = useNavigate();
   const { addSale, offline, transactions, impact, mode } = useApp();
   const [phase, setPhase] = React.useState<Phase>('idle');
   const [transcript, setTranscript] = React.useState('');
-  const [items, setItems] = React.useState<LineItem[]>(sampleParsedSale.items);
+  const [items, setItems] = React.useState<LineItem[]>([]);
   const [customerName, setCustomerName] = React.useState<string | null>(null);
   const [ambiguous, setAmbiguous] = React.useState(true);
   const [method, setMethod] = React.useState<PaymentMethod>('upi');
@@ -41,8 +43,8 @@ export function RecordSale() {
   const activeModeRef = React.useRef<'remote' | 'offline'>('remote');
   const offlineVoiceAdapterRef = React.useRef(new OfflineVoiceAdapter());
   const voiceClient = React.useMemo(
-    () => (mode === 'live' ? new VoiceAgentClient(DEFAULT_VOICE_URL) : null),
-    [mode]
+    () => (mode === 'live' && DEFAULT_VOICE_URL ? new VoiceAgentClient(DEFAULT_VOICE_URL) : null),
+    [mode],
   );
 
   const clearAutoTimers = React.useCallback(() => {
@@ -54,13 +56,15 @@ export function RecordSale() {
 
   React.useEffect(
     () => () => {
+      voiceClient?.stopListening(false);
+      offlineVoiceAdapterRef.current.stopListening();
       timers.current.forEach((t) => window.clearTimeout(t));
       if (autoStopTimer.current) window.clearTimeout(autoStopTimer.current);
     },
-    []
+    [],
   );
 
-  const total = items.reduce((s, i) => s + i.qty * i.unitPrice, 0);
+  const total = items.reduce((s, i) => s + Math.round(i.qty * i.unitPrice * 100), 0) / 100;
 
   // --- DEMO MODE: unchanged from before this integration ---
   const startListeningDemo = () => {
@@ -68,10 +72,7 @@ export function RecordSale() {
     setTranscript('');
     const words = TRANSCRIPT.split(' ');
     words.forEach((_, i) => {
-      const t = window.setTimeout(
-        () => setTranscript(words.slice(0, i + 1).join(' ')),
-        180 * (i + 1)
-      );
+      const t = window.setTimeout(() => setTranscript(words.slice(0, i + 1).join(' ')), 180 * (i + 1));
       timers.current.push(t);
     });
     const stop = window.setTimeout(() => finishListeningDemo(), 180 * words.length + 500);
@@ -79,6 +80,7 @@ export function RecordSale() {
   };
 
   const finishListeningDemo = () => {
+    timers.current.forEach((id) => window.clearTimeout(id));
     setTranscript(TRANSCRIPT);
     setPhase('parsing');
     const t = window.setTimeout(() => {
@@ -120,6 +122,23 @@ export function RecordSale() {
           setPhase('idle');
           return;
         }
+        const parts = event.transcript.split(
+          /\s+and\s+(?=\d|one |two |three |four |five |six |seven |eight |nine |ten )|[,;]\s+(?=\d)/i,
+        );
+        if (parts.length > 1) {
+          const lines = parts.map((part) => ClientExtractor.extract(part).transaction);
+          if (lines.every((line) => line && line.item && line.item !== 'Unspecified item')) {
+            setItems(lines.flatMap((line) => mapVoiceToCanonical(line!).items));
+            setCustomerName(lines.find((line) => line?.customer)?.customer ?? 'Walk-in customer');
+            setVoiceConfidence(null);
+            setAmbiguous(false);
+            setPhase('review');
+          } else {
+            setVoiceError('Could not read every item. Please enter the bill manually.');
+            setPhase('idle');
+          }
+          return;
+        }
         if (!event.accepted || !event.transaction) {
           setVoiceError("Didn't catch the sale details.");
           setPhase('idle');
@@ -127,7 +146,7 @@ export function RecordSale() {
         }
         const canonical = mapVoiceToCanonical(event.transaction);
         setItems(canonical.items.map((i) => ({ name: i.name, qty: i.qty, unitPrice: i.unitPrice })));
-        setVoiceConfidence(canonical.voice?.confidence ?? null);
+        setVoiceConfidence(event.transaction.confidence);
         setAmbiguous(false);
         setCustomerName(canonical.customerName);
         setPhase('review');
@@ -148,7 +167,26 @@ export function RecordSale() {
       }
     }
 
-    // Fallback: On-device offline voice recognition
+    if (native) {
+      clearAutoTimers();
+      try {
+        const { text } = await vigil.dictate();
+        const parsed = ClientExtractor.extract(text);
+        handleEvent({
+          type: 'result',
+          accepted: parsed.ok,
+          cancelled: !!parsed.cancel,
+          reason: parsed.reason ?? '',
+          transaction: parsed.transaction,
+          transcript: text,
+        });
+      } catch {
+        setPhase('idle');
+        setVoiceError('Voice input unavailable. Enter the sale manually.');
+      }
+      return;
+    }
+    // Browser speech support depends on the platform.
     activeModeRef.current = 'offline';
     try {
       await offlineVoiceAdapterRef.current.startListening(handleEvent);
@@ -162,16 +200,16 @@ export function RecordSale() {
   const finishListeningLive = React.useCallback(() => {
     clearAutoTimers();
     setPhase('parsing');
-    if (activeModeRef.current === 'remote') {
-      voiceClient?.stopListening();
-    } else {
-      offlineVoiceAdapterRef.current.stopListening();
-    }
     // Safety timeout in case backend/socket never responds (never hang on 'Reading your sale...')
     autoStopTimer.current = window.setTimeout(() => {
       setPhase('idle');
       setVoiceError("Didn't catch the sale details.");
     }, 4000);
+    if (activeModeRef.current === 'remote') {
+      voiceClient?.stopListening();
+    } else {
+      offlineVoiceAdapterRef.current.stopListening();
+    }
   }, [clearAutoTimers, voiceClient]);
 
   finishListeningLiveRef.current = finishListeningLive;
@@ -179,15 +217,26 @@ export function RecordSale() {
   const startListening = mode === 'live' ? startListeningLive : startListeningDemo;
   const finishListening = mode === 'live' ? finishListeningLive : finishListeningDemo;
 
-  const confirm = () => {
-    const sale = addSale({
-      customerName: customerName ?? 'Walk-in customer',
-      items,
-      method,
-      source: transcript ? 'voice' : 'manual'
-    });
-    setSaved(sale);
-    setPhase('saved');
+  const saving = React.useRef(false);
+  const [saveError, setSaveError] = React.useState('');
+  const confirm = async () => {
+    if (saving.current) return;
+    saving.current = true;
+    setSaveError('');
+    try {
+      const sale = await addSale({
+        customerName: customerName ?? 'Walk-in customer',
+        items,
+        method,
+        source: transcript ? 'voice' : 'manual',
+      });
+      setSaved(sale);
+      setPhase('saved');
+    } catch {
+      setSaveError('Could not save the bill. Check storage and prices, then retry.');
+    } finally {
+      saving.current = false;
+    }
   };
 
   const reset = () => {
@@ -196,7 +245,7 @@ export function RecordSale() {
     setCustomerName(null);
     setAmbiguous(true);
     setMethod('upi');
-    setItems(sampleParsedSale.items);
+    setItems([]);
     setSaved(null);
     setVoiceConfidence(null);
     setVoiceError(null);
@@ -209,31 +258,36 @@ export function RecordSale() {
         subtitle={phase === 'saved' ? 'Saved' : 'Speak or tap — whatever is quicker'}
         back={false}
         action={
-        offline ?
-        <span className="inline-flex items-center gap-1 rounded-full bg-vp-gold-soft px-2.5 py-1.5 text-vp-small font-bold text-vp-gold-ink">
+          offline ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-vp-gold-soft px-2.5 py-1.5 text-vp-small font-bold text-vp-gold-ink">
               <CloudOff size={14} aria-hidden="true" /> Offline
-            </span> :
-        null
-        } />
-      
+            </span>
+          ) : null
+        }
+      />
 
       <div className="px-4 pt-4">
-        {phase === 'idle' || phase === 'listening' || phase === 'parsing' ?
-        <div className="space-y-4">
+        {phase === 'idle' || phase === 'listening' || phase === 'parsing' ? (
+          <div className="space-y-4">
             <VoiceCapture
-            phase={phase}
-            transcript={transcript}
-            onStart={startListening}
-            onStop={finishListening}
-            onManual={() => setPhase('manual')} />
-          
-            {phase === 'idle' ?
-          <PrototypeNote>
+              phase={phase}
+              transcript={transcript}
+              onStart={startListening}
+              onStop={finishListening}
+              onManual={() => {
+                setItems([]);
+                setCustomerName(null);
+                setPhase('manual');
+              }}
+            />
+
+            {phase === 'idle' ? (
+              <PrototypeNote>
                 {mode === 'live'
-                  ? 'Microphone is connected to the real voice agent. Hold the button and speak your sale.'
-                  : 'Speech recognition is not wired up in this build. Tapping the mic replays a sample sentence so the capture and confirmation flow can be shown.'}
-              </PrototypeNote> :
-          null}
+                  ? 'Tap the microphone to use your speech service, or enter the items manually.'
+                  : 'In this demo, tap the mic to replay a sample sale.'}
+              </PrototypeNote>
+            ) : null}
             {voiceError ? (
               <div className="rounded-vp border border-red-200 bg-red-50 p-4 text-center">
                 <p className="text-vp-body font-semibold text-red-700">{voiceError}</p>
@@ -262,54 +316,62 @@ export function RecordSale() {
                 </div>
               </div>
             ) : null}
-          </div> :
-        null}
+          </div>
+        ) : null}
 
-        {phase === 'manual' ?
-        <ManualSaleForm
-          onCancel={() => setPhase('idle')}
-          onReview={(name, picked) => {
-            setItems(picked);
-            setCustomerName(name);
-            setAmbiguous(false);
-            setTranscript('');
-            setPhase('review');
-          }} /> :
+        {phase === 'manual' ? (
+          <ManualSaleForm
+            initial={items}
+            name={customerName ?? ''}
+            onCancel={() => setPhase('idle')}
+            onReview={(name, picked) => {
+              setItems(picked);
+              setVoiceConfidence(null);
+              setCustomerName(name);
+              setAmbiguous(false);
+              setTranscript('');
+              setPhase('review');
+            }}
+          />
+        ) : null}
 
-        null}
+        {saveError && (
+          <p role="alert" className="text-vp-danger">
+            {saveError}
+          </p>
+        )}
+        {phase === 'review' ? (
+          <SaleReviewCard
+            items={items}
+            total={total}
+            customerOptions={sampleParsedSale.customerOptions}
+            customerName={customerName}
+            ambiguous={ambiguous}
+            method={method}
+            voiceConfidence={voiceConfidence}
+            onPickCustomer={(name) => {
+              setCustomerName(name);
+              setAmbiguous(false);
+            }}
+            onMethodChange={setMethod}
+            onConfirm={confirm}
+            onEdit={() => setPhase('manual')}
+            onRecordAgain={startListening}
+          />
+        ) : null}
 
-        {phase === 'review' ?
-        <SaleReviewCard
-          items={items}
-          total={total}
-          customerOptions={sampleParsedSale.customerOptions}
-          customerName={customerName}
-          ambiguous={ambiguous}
-          method={method}
-          voiceConfidence={voiceConfidence}
-          onPickCustomer={(name) => {
-            setCustomerName(name);
-            setAmbiguous(false);
-          }}
-          onMethodChange={setMethod}
-          onConfirm={confirm}
-          onEdit={() => setPhase('manual')}
-          onRecordAgain={startListening} /> :
-
-        null}
-
-        {phase === 'saved' && saved ?
-        <SavedSale
-          sale={transactions.find((t) => t.id === saved.id) ?? saved}
-          offline={offline}
-          impact={impact}
-          onAnother={reset}
-          onLedger={() => navigate('/ledger')} /> :
-
-        null}
+        {phase === 'saved' && saved ? (
+          <SavedSale
+            sale={transactions.find((t) => t.id === saved.id) ?? saved}
+            offline={offline}
+            impact={impact}
+            onAnother={reset}
+            onLedger={() => navigate('/ledger')}
+          />
+        ) : null}
       </div>
-    </div>);
-
+    </div>
+  );
 }
 
 interface SavedSaleProps {
@@ -321,6 +383,7 @@ interface SavedSaleProps {
 }
 
 function SavedSale({ sale, offline, impact, onAnother, onLedger }: SavedSaleProps) {
+  const navigate = useNavigate();
   const awaiting = sale.status !== 'paid';
   return (
     <div className="space-y-3">
@@ -329,8 +392,8 @@ function SavedSale({ sale, offline, impact, onAnother, onLedger }: SavedSaleProp
           initial={{ scale: 0.6, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           transition={{ type: 'spring', stiffness: 420, damping: 20 }}
-          className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-vp-paid-soft text-vp-paid">
-          
+          className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-vp-paid-soft text-vp-paid"
+        >
           <CheckCircle2 size={30} strokeWidth={2.6} aria-hidden="true" />
         </motion.span>
         <h2 className="mt-3 text-vp-h1 font-bold text-vp-ink">Sale recorded</h2>
@@ -347,39 +410,23 @@ function SavedSale({ sale, offline, impact, onAnother, onLedger }: SavedSaleProp
           <StatusBadge
             status={sale.status}
             size="md"
-            note={sale.status === 'paid' ? 'closed' : formatRupees(sale.amount)} />
-          
+            note={sale.status === 'paid' ? 'closed' : formatRupees(sale.amount)}
+          />
         </div>
       </Surface>
 
-      {awaiting && !offline ?
-      <>
-          <Surface tone="muted">
-            <p className="flex items-center gap-2 text-vp-body font-bold text-vp-ink">
-              <Clock size={16} strokeWidth={2.5} className="text-vp-pending" aria-hidden="true" />
-              Waiting for the payment
-            </p>
-            <p className="mt-1 text-vp-body text-vp-ink-2">
-              When {formatRupees(sale.amount)} arrives, VyaparPulse matches it to {sale.ref} and
-              closes the sale automatically.
-            </p>
-          </Surface>
-          <PrototypeNote>
-            no real UPI feed is connected in this build, so the matching payment is generated here
-            a few seconds after the sale.
-          </PrototypeNote>
-        </> :
-      null}
-
-      {/* Cause and effect, on the same screen: the sale the merchant just
-           recorded visibly closes itself when the payment is matched. */}
-      {!awaiting && sale.method !== 'cash' ?
-      <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-        className="rounded-vp border border-vp-paid-line bg-vp-paid-soft p-4">
-        
+      {awaiting && (
+        <Button size="lg" block onClick={() => navigate('/verify?bill=' + sale.id)}>
+          Check payment
+        </Button>
+      )}
+      {!awaiting && sale.method !== 'cash' ? (
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+          className="rounded-vp border border-vp-paid-line bg-vp-paid-soft p-4"
+        >
           <p className="flex items-center gap-2 text-vp-body font-bold text-vp-paid">
             <CheckCircle2 size={16} strokeWidth={2.6} aria-hidden="true" />
             Payment received and matched
@@ -387,25 +434,23 @@ function SavedSale({ sale, offline, impact, onAnother, onLedger }: SavedSaleProp
           <p className="mt-1 text-vp-body text-vp-ink-2">
             {formatRupees(sale.amount)} from {sale.name} was reconciled against {sale.ref}.
           </p>
-          {impact && impact.rows.length ?
-        <div className="mt-3 border-t border-vp-paid-line pt-3">
+          {impact && impact.rows.length ? (
+            <div className="mt-3 border-t border-vp-paid-line pt-3">
               <ChangeChips impact={impact} />
-            </div> :
-        null}
-        </motion.div> :
-      null}
+            </div>
+          ) : null}
+        </motion.div>
+      ) : null}
 
-      {offline ?
-      <Surface tone="muted">
+      {offline ? (
+        <Surface tone="muted">
           <p className="flex items-center gap-2 text-vp-body font-bold text-vp-gold-ink">
             <CloudOff size={16} strokeWidth={2.5} aria-hidden="true" />
             Saved on this device
           </p>
-          <p className="mt-1 text-vp-body text-vp-ink-2">
-            Payment matching runs once you are back online. Nothing is lost until then.
-          </p>
-        </Surface> :
-      null}
+          <p className="mt-1 text-vp-body text-vp-ink-2">Payment checks use credits on this device.</p>
+        </Surface>
+      ) : null}
 
       <Button size="lg" block onClick={onAnother}>
         Record another sale
@@ -413,6 +458,6 @@ function SavedSale({ sale, offline, impact, onAnother, onLedger }: SavedSaleProp
       <Button variant="secondary" block onClick={onLedger}>
         View ledger
       </Button>
-    </div>);
-
+    </div>
+  );
 }

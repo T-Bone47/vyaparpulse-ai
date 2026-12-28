@@ -10,15 +10,15 @@ call venv\Scripts\activate
 
 pip install -q -r requirements.txt
 
-if not exist models (
+if not exist models\vosk-model-small-en-in-0.4\am\final.mdl (
     echo downloading the speech model ^(~40 MB, one time^)
     python scripts\download_model.py
 )
 
 echo.
-echo console:  http://127.0.0.1:8000
-echo api docs: http://127.0.0.1:8000/docs
-echo phone:    point the app at http://^<this machine^'s LAN IP^>:8000
+echo console:  http://127.0.0.1:8203
+echo api docs: http://127.0.0.1:8203/docs
+echo phone:    point the app at http://^<this machine^'s LAN IP^>:8203
 echo.
 python run.py
 pause

@@ -1,6 +1,5 @@
-import React from 'react';
 import { motion } from 'framer-motion';
-import { Camera, AlertTriangle, Package, Activity, CornerDownRight } from 'lucide-react';
+import { Camera, AlertTriangle, Activity, CornerDownRight } from 'lucide-react';
 import type { ReorderRecommendation, MarginIntel, ProductDemandIntel, InventoryIntel, StockoutPrediction } from '../../types';
 
 interface EvidenceDecisionChainProps {
@@ -72,13 +71,13 @@ export function EvidenceDecisionChain({
              <p className="font-bold text-vp-ink text-base mb-3">Price & Demand Change</p>
              <div className="space-y-2">
                 <div className="flex justify-between items-center text-sm">
-                  <span className="text-vp-ink-2">Price change</span>
-                  <span className="font-bold text-vp-ink">₹{margin.previousPurchasePrice || margin.currentPurchasePrice} → ₹{margin.currentPurchasePrice}</span>
+                  <span className="text-vp-ink-2">Purchase price</span>
+                  <span className="font-bold text-vp-ink">{margin.previousPurchasePrice && `₹${margin.previousPurchasePrice} → `}₹{margin.currentPurchasePrice}</span>
                 </div>
                 <div className="flex justify-between items-center text-sm">
                   <span className="text-vp-ink-2">Demand trend</span>
                   <span className="font-bold" style={{ color: demand.demandTrendPercent > 0 ? 'var(--sk-demand-up)' : 'var(--vp-ink)' }}>
-                    {demand.demandTrendPercent > 0 ? '↑' : ''}{demand.demandTrendPercent}%
+                    {demand.week1AvgDemand ? `${demand.demandTrendPercent}%` : 'Pending'}
                   </span>
                 </div>
              </div>
@@ -92,7 +91,7 @@ export function EvidenceDecisionChain({
              <AlertTriangle size={16} style={{ color: 'var(--sk-alert)' }} />
           </div>
           <div className="flex-1 bg-vp-surface border border-[var(--sk-alert-line)] rounded-2xl p-4 shadow-sm">
-             <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--sk-alert)] mb-1">Risk Detected</p>
+             <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--sk-alert)] mb-1">Stock coverage</p>
              <p className="font-bold text-vp-ink text-base mb-2">Stockout Risk: {stockout.riskLevel.toUpperCase()}</p>
              <div className="flex items-end justify-between">
                 <div>
@@ -117,7 +116,7 @@ export function EvidenceDecisionChain({
           </div>
           <div className="flex-1 bg-[var(--vp-brand)] text-white rounded-2xl p-5 shadow-lg shadow-[var(--vp-brand)]/20 flex flex-col justify-center">
             <p className="text-[10px] font-bold opacity-80 uppercase tracking-widest mb-1">Recommendation</p>
-            <p className="text-2xl font-black leading-tight">Buy {recommendation.recommendedQuantity} {recommendation.unit}</p>
+            <p className="text-2xl font-black leading-tight">{recommendation.priority === 'routine' ? 'No urgent reorder' : `Buy ${recommendation.recommendedQuantity} ${recommendation.unit}`}</p>
           </div>
       </motion.div>
 

@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { VoiceAgentClient } from './src/services/voiceAgentClient.ts';
 import { BackendApiClient } from './src/services/backendClient.ts';
-import { mapVoiceToCanonical, mapCanonicalToBackendRequests } from './src/services/canonicalTransaction.ts';
+import { mapVoiceToCanonical } from './src/services/canonicalTransaction.ts';
 
 const VOICE_URL = process.env.VOICE_URL ?? 'http://127.0.0.1:8203';
 const BACKEND_URL = process.env.BACKEND_URL ?? 'http://127.0.0.1:8000';
@@ -34,10 +34,14 @@ async function main() {
   assert.equal(canonical.voice?.confidence, 0.94);
   console.log('   OK ->', JSON.stringify(canonical));
 
-  console.log('3. mapCanonicalToBackendRequests() + backend.createTransaction() against the real backend...');
-  const requests = mapCanonicalToBackendRequests(canonical, 'integration_test_merchant');
-  assert.equal(requests.length, 1, 'single-item voice sale should produce exactly one backend request');
-  const created = await backend.createTransaction(requests[0]);
+  const created = await backend.createTransaction({
+    transaction_id: crypto.randomUUID(),
+    items: canonical.items,
+    amount: canonical.amount,
+    customer_name: canonical.customerName ?? 'Walk-in customer',
+    method: 'upi',
+    created_at: canonical.timestamp,
+  });
   assert.equal(created.item, 'Samosa');
   assert.equal(created.quantity, 2);
   assert.equal(created.amount, 50);
@@ -56,29 +60,32 @@ async function main() {
   assert.ok(insights.transaction_count >= 1, 'the transaction just created should be counted');
   console.log('   OK ->', JSON.stringify(insights));
 
-  console.log('6. multi-item cart -> multiple backend requests (manual-entry shape)...');
-  const multiItemCanonical = {
-    items: [
-      { name: 'Chai', qty: 2, unitPrice: 15 },
-      { name: 'Biscuit', qty: 3, unitPrice: 10 },
-    ],
+  const items = [
+    { name: 'Chai', qty: 2, unitPrice: 15 },
+    { name: 'Biscuit', qty: 3, unitPrice: 10 },
+  ];
+  const cart = await backend.createTransaction({
+    transaction_id: crypto.randomUUID(),
+    items,
     amount: 60,
-    customerName: 'Test Customer',
-    status: 'pending' as const,
+    customer_name: 'Test Customer',
+    method: 'upi',
+    created_at: new Date().toISOString(),
+  });
+  assert.deepEqual(cart.items, items);
+  const evidence_id = crypto.randomUUID().replaceAll('-', '').repeat(2);
+  const payment = await backend.settle({
+    transaction_id: cart.transaction_id,
+    amount: 60,
+    kind: 'manual',
     timestamp: new Date().toISOString(),
-    source: 'manual' as const,
-  };
-  const multiRequests = mapCanonicalToBackendRequests(multiItemCanonical, 'integration_test_merchant');
-  assert.equal(multiRequests.length, 2, 'a 2-line-item cart must become 2 backend requests -- confirmed gap #2');
-  const createdMulti = await Promise.all(multiRequests.map((r) => backend.createTransaction(r)));
-  assert.equal(createdMulti[0].item, 'Chai');
-  assert.equal(createdMulti[1].item, 'Biscuit');
-  console.log('   OK -> 2 separate transaction_ids:', createdMulti.map((t) => t.transaction_id).join(', '));
-
-  console.log('\nALL 6 REAL, LIVE INTEGRATION CHECKS PASSED');
+    evidence_id,
+  });
+  assert.equal(payment.matched_transaction?.status, 'PAID');
+  assert.equal((await backend.getTransaction(cart.transaction_id)).amount, 60);
+  console.log('Voice, bill creation, readback, insights, multi-item settlement passed');
 }
-
 main().catch((err) => {
-  console.error('INTEGRATION TEST FAILED:', err);
-  process.exit(1);
+  console.error(err);
+  process.exitCode = 1;
 });

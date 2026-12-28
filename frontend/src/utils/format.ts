@@ -1,6 +1,6 @@
 /** Indian-format currency helpers. Merchants read ₹1,20,450, not ₹120,450. */
 export function formatRupees(value: number, opts?: {decimals?: boolean;}): string {
-  const decimals = opts?.decimals ?? false;
+  const decimals = opts?.decimals ?? (Math.round(value*100)%100 !== 0);
   return `₹${value.toLocaleString('en-IN', {
     minimumFractionDigits: decimals ? 2 : 0,
     maximumFractionDigits: decimals ? 2 : 0

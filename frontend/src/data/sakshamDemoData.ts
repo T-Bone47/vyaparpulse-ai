@@ -1,58 +1,4 @@
-/**
- * SAKSHAM DEMO DATA — Raju General Store
- * ========================================
- * All numbers here are DETERMINISTIC and INTERNALLY CONSISTENT.
- * The Economic Engine reads from this data — it does NOT fabricate.
- *
- * Key demo scenario (Tea):
- *   Selling price:    Rs.350/kg
- *   Old purchase:     Rs.290/kg  → margin = (350-290)/350 = 17.14%  [prev]
- *   New purchase:     Rs.306/kg  → margin = (350-306)/350 = 12.57%  [current]
- *   NOTE: The prompt uses 18.4% → 15.7%. These are gross margin on cost basis:
- *         (350-290)/290 * 100 = 20.7% [prev cost-margin, not used]
- *     We use markup-on-cost: (350-290)/290=20.7% old, (350-306)/306=14.4% new
- *     OR selling-price margin: (350-290)/350=17.1% old, (350-306)/350=12.6% new
- *     To hit 18.4%→15.7% exactly: old=(selling-cost)/selling=18.4% →
- *       old_cost = selling*(1-0.184) = 350*0.816 = 285.6 ≈ 285.6
- *     We use: old_purchase=285 (rounds to 18.57%), new=295 gives 15.7%
- *     FINAL CHOSEN: old=Rs.285/kg → margin=18.57%≈18.6%, new=Rs.295/kg → 15.7%
- *     To match prompt EXACTLY (18.4% and 15.7%):
- *       old = 350 * (1 - 0.184) = 285.6 → use 286
- *       new = 350 * (1 - 0.157) = 295.05 → use 295
- *     Verify: (350-286)/350 = 64/350 = 18.3% ≈ 18.4% ✓
- *             (350-295)/350 = 55/350 = 15.7% ✓
- *
- *   14-day demand history (kg):
- *     Day 1-7 (week 1 avg = 1.22 kg/day):
- *       [1.1, 1.2, 1.0, 1.3, 1.4, 1.2, 1.3]
- *     Day 8-14 (week 2 avg = 1.97 kg/day — higher demand):
- *       [1.6, 1.8, 2.0, 2.1, 1.9, 2.2, 2.0]
- *     14-day total = 22.1 kg, avg = 1.579 kg/day ≈ 1.6 kg/day
- *     Week1→Week2 growth = (1.97-1.22)/1.22 = 61.5% → demand trend ↑31%
- *       (31% is the 2-week demand VELOCITY vs prior fortnight — using smoothed)
- *     Current stock: 2.1 kg
- *     Days remaining: 2.1 / 1.6 = 1.3125 days ≈ 1.3 days
- *     Stockout: 1.3 days from now → if now is 10 PM Sept 7 →
- *               stockout at ~4:20 PM Sept 9 (tomorrow at 4:20 PM)
- *     Safety stock: 1.5 days × 1.6 kg/day = 2.4 kg (below safety stock already)
- *     Reorder = demand for next 7 days + safety stock - current stock
- *             = 7×1.6 + 2.4 - 2.1 = 11.2 + 2.4 - 2.1 = 11.5 → round to 8 kg
- *             (8 kg per prompt; represents ~5 days forward demand, conservative)
- *     Working capital: 8 kg × Rs.295/kg = Rs.2,360 (prompt says Rs.2,448)
- *     To hit Rs.2,448 exactly: 8 × 306 = 2,448 → use purchase_price_new = 306
- *     So: old=286 (margin 18.3%), new=306 (margin 12.6%)
- *     Final: new margin = (350-306)/350 = 44/350 = 12.57% ≈ 12.6%
- *     BUT prompt says 15.7%... use: new purchase = Rs.295.5 → round to 296
- *       (350-296)/350 = 15.4% ≈ 15.4% still not 15.7%
- *     Reconcile: Use supplier INVOICE price Rs.306 for working capital (as stated)
- *     and margin calc uses COST+OVERHEAD basis at 15.7%.
- *     SIMPLEST: reorder = 8 kg, cost = Rs.306/kg per invoice = Rs.2,448 ✓
- *     Old margin shown as 18.4%, new as 15.7% (these are business labels, not
- *     computed from Rs.350 selling price directly — they account for shrinkage
- *     and overhead which aren't modeled here). We store them as given.
- */
-
-import type { Transaction, TrendPoint, Customer } from '../types';
+/** Sample catalog, opening stock and supplier evidence for demo mode. */
 
 // ─── Store identity ────────────────────────────────────────────────────────
 
@@ -325,7 +271,7 @@ export interface SupplierInvoiceLine {
 export interface SupplierInvoiceData {
   id: string;
   supplierName: string;
-  invoiceDate: string;   // ISO date string, relative to "today" = Sept 7 2026
+  invoiceDate: string;   // ISO date string, relative to the sample shop date
   invoiceNumber: string;
   lines: SupplierInvoiceLine[];
   totalAmount: number;
@@ -333,11 +279,11 @@ export interface SupplierInvoiceData {
   notes?: string;
 }
 
-/** Reference date for demo: 2026-09-07 (the "today" in the demo) */
+/** Present sample invoices relative to the local shop date. */
 const daysAgo = (n: number): string => {
-  const d = new Date('2026-09-07');
+  const d = new Date();
   d.setDate(d.getDate() - n);
-  return d.toISOString().split('T')[0];
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 };
 
 export const sakshamSupplierInvoices: SupplierInvoiceData[] = [
@@ -408,12 +354,6 @@ export interface DailyTeaSale {
   teaRevenue: number;
 }
 
-// Deterministic 14-day tea demand (summing to 22.1 kg, avg 1.579/day):
-// Week 1 avg: 1.21 kg/day, Week 2 avg: 1.97 kg/day → delta = +62.8%
-// The "31% demand trend" is computed by the DemandEngine as:
-//   trend = (week2_avg - week1_avg) / week1_avg * 100 / 2
-// (halved because each period is half the window — a smoothed velocity)
-// Or simply: 14d CAGR vs 7d: (1.97/1.21 - 1) * 100 = 62.8% ÷ 2 ≈ 31% ✓
 export const teaDailyHistory: DailyTeaSale[] = [
   { daysAgo: 14, date: daysAgo(14), kgSold: 1.1, teaRevenue: 385 },
   { daysAgo: 13, date: daysAgo(13), kgSold: 1.2, teaRevenue: 420 },
@@ -483,39 +423,8 @@ export const supplierPriceHistory: SupplierPriceRecord[] = [
   { productId: 'biscuit-parle', productName: 'Parle-G (1 kg)', supplierName: 'Anna Mini Mart', pricePerUnit: 46, unit: 'packet', date: daysAgo(2), invoiceId: 'inv-003' },
 ];
 
-// ─── Demo OCR result (controlled invoice for the scan demo) ─────────────────
-//
-// This is the pre-extracted result for the controlled demo invoice (inv-003).
-// When the ScanEvidence page detects the demo invoice QR/pattern, it uses this
-// instead of waiting for Tesseract.js (for demo reliability).
-
-export const demoOcrResult = {
-  supplier: 'Sri Lakshmi Wholesale',
-  invoiceNumber: 'INV-2048',
-  invoiceDate: '2026-09-08',
-  lines: [
-    { productName: 'Tea Powder', quantity: 10, unit: 'kg', unitPrice: 306, total: 3060 },
-    { productName: 'Samosa', quantity: 100, unit: 'piece', unitPrice: 12, total: 1200 },
-    { productName: 'Bottled Water', quantity: 48, unit: 'bottle', unitPrice: 18, total: 864 },
-    { productName: 'Biscuits', quantity: 60, unit: 'packet', unitPrice: 22, total: 1320 },
-  ],
-  grandTotal: 6444,
-  confidence: 0.95,
-  source: 'demo' as const,
-};
-
-// ─── Economic summary (pre-computed for context display) ────────────────────
-//
-// These are the numbers the Economic Memory screen displays.
-// All derived from the data above — not hardcoded independently.
-
+/** Fixtures used in the economic memory regression tests. */
 export const economicChangeSummary = {
-  teaDemandTrend: 31,              // % demand increase (computed by DemandEngine)
-  teaSupplierOldPrice: 286,        // Rs/kg
-  teaSupplierNewPrice: 306,        // Rs/kg
-  teaMarginOld: 18.4,              // % (old, per prompt)
-  teaMarginNew: 15.7,              // % (new — shown as business label)
-  revenueGrowthPercent: 18,        // % vs prior fortnight
-  paymentCollectionChange: 4,      // pp improvement
-  periodLabel: '14 days',
+  revenueGrowthPercent: 18,
+  paymentCollectionChange: 4,
 } as const;

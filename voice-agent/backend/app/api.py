@@ -7,12 +7,12 @@ import json
 import logging
 from datetime import date
 
-from fastapi import APIRouter, Body, File, HTTPException, Query, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Body, File, HTTPException, Query, Response, UploadFile, WebSocket, WebSocketDisconnect
 
 from .config import settings
 from .events import bus
 from .models.product import Product
-from .models.transaction import PaymentEvent, TextCommand, Transaction, TransactionStatus
+from .models.transaction import TextCommand, Transaction, TransactionStatus
 from .store import catalog, store
 from .voice import grammar
 from .voice.agent import StreamSession, agent
@@ -142,6 +142,8 @@ def list_transactions(
 def create_transaction(transaction: Transaction) -> Transaction:
     """Ingest a transaction built elsewhere — e.g. the Flutter app's own
     on-device extractor syncing its queue."""
+    if transaction.status != TransactionStatus.pending:
+        raise HTTPException(422, "Voice captures must start pending")
     saved = store.add(transaction)
     bus.publish(
         "transaction",
@@ -152,44 +154,23 @@ def create_transaction(transaction: Transaction) -> Transaction:
     return saved
 
 
-@router.patch("/api/transactions/{txn_id}/status")
-def update_status(txn_id: str, status: TransactionStatus = Body(..., embed=True)) -> Transaction:
-    txn = store.set_status(txn_id, status)
-    if txn is None:
-        raise HTTPException(404, "no transaction with that id")
-    bus.publish("status", transaction=txn.model_dump(mode="json"), summary=store.summary())
-    return txn
+@router.patch("/api/transactions/{txn_id}/status", include_in_schema=False)
+@router.post("/api/payments/match", include_in_schema=False)
+def retired_payment_routes():
+    raise HTTPException(410, "Confirm the bill in Vigil and use the ledger's /payments/settle endpoint")
 
 
-@router.delete("/api/transactions/{txn_id}", status_code=204)
-def delete_transaction(txn_id: str) -> None:
+@router.delete("/api/transactions/{txn_id}", status_code=204, response_class=Response)
+def delete_transaction(txn_id: str) -> Response:
     if not store.delete(txn_id):
         raise HTTPException(404, "no transaction with that id")
     bus.publish("deleted", id=txn_id, summary=store.summary())
+    return Response(status_code=204)
 
 
 @router.get("/api/summary")
 def summary(day: str | None = Query(None, alias="date")) -> dict:
     return store.summary(_parse_day(day))
-
-
-@router.post("/api/payments/match")
-def match_payment(event: PaymentEvent, window_minutes: float = Query(10.0, ge=1, le=120)) -> dict:
-    """Hand-off point for the payment-matching module.
-
-    Post a CREDIT with an amount and a timestamp; if it lines up with a pending
-    transaction inside the window, that transaction flips to PAID.
-    """
-    if event.direction.upper() != "CREDIT":
-        return {"matched": False, "reason": "only CREDIT events settle a transaction"}
-
-    txn = store.match_payment(event.amount, event.timestamp, window_minutes)
-    if txn is None:
-        return {"matched": False, "reason": "no pending transaction with that amount in the window"}
-
-    updated = store.set_status(txn.id, TransactionStatus.paid)
-    bus.publish("status", transaction=updated.model_dump(mode="json"), summary=store.summary())
-    return {"matched": True, "transaction": updated.model_dump(mode="json")}
 
 
 # -- products ------------------------------------------------------------

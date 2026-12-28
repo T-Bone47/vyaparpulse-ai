@@ -1,27 +1,3 @@
-/**
- * VoiceAgentClient
- * ================
- * Talks to the EXISTING voice agent backend (backend/app/main.py in the
- * voice-agent project) over its documented API. Does not reimplement any
- * speech/wake-word/extraction logic -- that all stays server-side, exactly
- * as the integration brief requires.
- *
- * Verification status, stated plainly rather than implied:
- *   - sendText(): the exact `POST /api/voice/text` flow this method uses
- *     was run live against a real server during this integration and
- *     returned the documented VoiceTransaction shape -- see
- *     canonicalTransaction.ts's header comment for the actual response.
- *   - startListening()/stopListening(): implemented exactly against the
- *     documented `/ws/audio` protocol (binary PCM16 frames + JSON control
- *     messages), but NOT exercised here -- this environment has no browser
- *     and no microphone to test against. Verify manually in a real browser
- *     before relying on it for a demo.
- *
- * Base URL: per the voice agent's own README, `10.0.2.2:8000` for an
- * Android emulator, a LAN IP for a real device, `127.0.0.1:8000` for a
- * browser on the same machine as the backend. Not hardcoded here.
- */
-
 export interface VoiceResult {
   accepted: boolean;
   reason: string;
@@ -47,7 +23,14 @@ export type VoiceAgentEvent =
   | { type: 'wake'; heard_as: string; text: string }
   | { type: 'listening'; reason: string; seconds: number }
   | { type: 'heard'; text: string; used: boolean }
-  | { type: 'result'; accepted: boolean; cancelled: boolean; reason: string; transcript: string; transaction: VoiceResult['transaction'] }
+  | {
+      type: 'result';
+      accepted: boolean;
+      cancelled: boolean;
+      reason: string;
+      transcript: string;
+      transaction: VoiceResult['transaction'];
+    }
   | { type: 'state'; mode: string; [key: string]: unknown }
   | { type: 'timeout'; message: string }
   | { type: 'error'; message: string };
@@ -55,7 +38,9 @@ export type VoiceAgentEvent =
 export class VoiceAgentUnavailableError extends Error {
   public readonly cause?: unknown;
   constructor(cause?: unknown) {
-    super('Voice agent backend is not reachable. Is it running (start_backend.sh) and is the address correct?');
+    super(
+      'Voice agent backend is not reachable. Is it running (start_backend.sh) and is the address correct?',
+    );
     this.name = 'VoiceAgentUnavailableError';
     this.cause = cause;
   }
@@ -116,17 +101,34 @@ export class VoiceAgentClient {
     this.isListening = true;
 
     await new Promise<void>((resolve, reject) => {
-      socket.onopen = () => resolve();
-      socket.onerror = (err) => reject(new VoiceAgentUnavailableError(err));
+      const timer = setTimeout(() => {
+        socket.close();
+        reject(new VoiceAgentUnavailableError());
+      }, 3000);
+      socket.onopen = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      socket.onerror = (err) => {
+        clearTimeout(timer);
+        reject(new VoiceAgentUnavailableError(err));
+      };
     });
 
     socket.onmessage = (msg) => {
       try {
         const parsed = JSON.parse(msg.data as string) as VoiceAgentEvent;
+        if (socket !== this.ws) return;
+        if (this.isListening && (parsed.type === 'result' || parsed.type === 'error'))
+          this.stopListening(false);
         onEvent(parsed);
         if (parsed.type === 'result' || parsed.type === 'error') {
           setTimeout(() => {
-            try { socket.close(); } catch {}
+            try {
+              socket.close();
+            } catch {
+              /* Best effort during shutdown. */
+            }
           }, 300);
         }
       } catch {
@@ -135,13 +137,14 @@ export class VoiceAgentClient {
       }
     };
     socket.onerror = () => {
-      if (this.isListening) {
+      if (this.isListening && socket === this.ws) {
+        this.stopListening();
         onEvent({ type: 'error', message: 'voice agent connection error' });
       }
     };
     socket.onclose = () => {
-      if (this.isListening) {
-        this.isListening = false;
+      if (this.isListening && socket === this.ws) {
+        this.stopListening();
         onEvent({ type: 'error', message: 'voice agent connection closed' });
       }
     };
@@ -187,13 +190,17 @@ export class VoiceAgentClient {
   }
 
   /** Button released: flush the buffered utterance and tear down the mic/socket completely. */
-  stopListening(): void {
+  stopListening(flush = true): void {
     this.isListening = false;
 
     // 1. Immediately disconnect audio processor and detach listener so no further PCM chunks can process
     if (this.processor) {
       this.processor.onaudioprocess = null;
-      try { this.processor.disconnect(); } catch {}
+      try {
+        this.processor.disconnect();
+      } catch {
+        /* Best effort during shutdown. */
+      }
       this.processor = null;
     }
 
@@ -203,28 +210,40 @@ export class VoiceAgentClient {
         try {
           t.enabled = false;
           t.stop();
-        } catch {}
+        } catch {
+          /* Best effort during shutdown. */
+        }
       });
       this.micStream = null;
     }
 
     // 3. Close the Web Audio context
     if (this.audioContext && this.audioContext.state !== 'closed') {
-      try { this.audioContext.close().catch(() => {}); } catch {}
+      try {
+        this.audioContext.close().catch(() => {});
+      } catch {
+        /* Best effort during shutdown. */
+      }
       this.audioContext = null;
     }
 
     // 4. Send flush to WebSocket to tell the server to finalize recognition
-    if (this.ws?.readyState === WebSocket.OPEN) {
+    if (flush && this.ws?.readyState === WebSocket.OPEN) {
       try {
         this.ws.send(JSON.stringify({ action: 'flush' }));
-      } catch {}
+      } catch {
+        /* Best effort during shutdown. */
+      }
     }
 
     // 5. Hard-close after a 5-second grace period in case the server never responds
     const socket = this.ws;
     setTimeout(() => {
-      try { socket?.close(); } catch {}
+      try {
+        socket?.close();
+      } catch {
+        /* Best effort during shutdown. */
+      }
     }, 5000);
   }
 
@@ -233,7 +252,10 @@ export class VoiceAgentClient {
       const res = await fetch(`${this.baseUrl}/health`);
       if (!res.ok) return { ready: false, reason: `HTTP ${res.status}` };
       const body = await res.json();
-      return { ready: true, reason: body?.speech?.ready ? undefined : 'speech model not loaded (text mode still works)' };
+      return {
+        ready: true,
+        reason: body?.speech?.ready ? undefined : 'speech model not loaded (text mode still works)',
+      };
     } catch (err) {
       return { ready: false, reason: 'unreachable' };
     }

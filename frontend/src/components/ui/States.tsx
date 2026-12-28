@@ -143,11 +143,11 @@ export function LearningState({
     <EmptyState
       icon={<Sparkles size={22} strokeWidth={2.3} />}
       title="We’re learning your business"
-      body="Record a few more sales and these unlock. Until then we won’t show numbers we can’t stand behind."
+      body="Record sales on three different days in the last week to unlock these insights."
       bullets={[
       'Revenue trends',
       'Business Health',
-      'Cash-flow prediction',
+      'Revenue forecast',
       'Financial profile']
       }
       actionLabel={actionLabel}

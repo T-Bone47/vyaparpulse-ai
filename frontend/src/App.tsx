@@ -1,12 +1,13 @@
 import React from 'react';
-import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { AnimatePresence } from 'framer-motion';
-import { AppProvider } from './contexts/AppContext';
+import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+
+import { AppProvider, useApp } from './contexts/AppContext';
 import { BottomNav } from './components/shell/BottomNav';
-import { ActivityBanner } from './components/shell/ActivityBanner';
+import { Verify } from './pages/Verify';
+import { native, vigil } from './services/recognition';
 import { SyncStatus } from './components/shell/SyncStatus';
 import { PageTransition } from './components/shell/PageTransition';
-import { DemoSheet } from './components/demo/DemoSheet';
+
 import { Home } from './pages/Home';
 import { RecordSale } from './pages/RecordSale';
 import { Ledger } from './pages/Ledger';
@@ -34,18 +35,53 @@ interface AppProps {
 }
 
 export function App({ dataState = 'ready', offline = false }: AppProps) {
+  const [demo, setDemo] = React.useState(false);
+  const [share, setShare] = React.useState<SharedImage>();
   return (
     <BrowserRouter>
-      <AppProvider mode="live" dataState={dataState} offline={offline}>
-        <Shell />
+      <AppProvider
+        key={String(demo)}
+        mode={demo ? 'demo' : 'live'}
+        switchMode={() => setDemo(!demo)}
+        dataState={dataState}
+        offline={offline}
+      >
+        <Shell share={share} setShare={setShare} />
       </AppProvider>
-    </BrowserRouter>);
-
+    </BrowserRouter>
+  );
 }
 
-function Shell() {
+type SharedImage = { text?: string; error?: string };
+function Shell({ share, setShare }: { share?: SharedImage; setShare: (s?: SharedImage) => void }) {
   const location = useLocation();
-  const [demoOpen, setDemoOpen] = React.useState(false);
+  const { loading, storageError, reload, mode, switchMode } = useApp();
+  const navigate = useNavigate();
+
+  React.useEffect(() => {
+    if (!native || loading || storageError) return;
+    let active = true;
+    const receive = async () => {
+      if (!active) return;
+      const pending = await vigil
+        .takeShare()
+        .catch(() => ({ text: undefined, error: 'Cannot read shared image.' }));
+      if (!active || (!pending.text && !pending.error)) return;
+      setShare(pending);
+      if (mode === 'demo') switchMode();
+      navigate('/verify');
+    };
+    const subscription = vigil.addListener('shareReady', receive);
+    void receive();
+    return () => {
+      active = false;
+      void subscription.then((s) => s.remove());
+    };
+  }, [loading, storageError, mode]);
+  React.useEffect(() => {
+    if (location.pathname !== '/verify') setShare(undefined);
+  }, [location.pathname]);
+
   const scrollRef = React.useRef<HTMLElement | null>(null);
 
   // Each screen should start at the top, like a native app.
@@ -53,39 +89,54 @@ function Shell() {
     scrollRef.current?.scrollTo({ top: 0 });
   }, [location.pathname]);
 
+  if (loading)
+    return (
+      <p role="status" className="p-6">
+        Opening your ledger…
+      </p>
+    );
+  if (storageError)
+    return (
+      <section className="p-6">
+        Device storage unavailable.{' '}
+        <button className="v-secondary" onClick={reload}>
+          Retry
+        </button>
+      </section>
+    );
   return (
     <div className="flex min-h-screen w-full justify-center bg-vp-surface-2">
-      <div className="flex h-[100dvh] w-full max-w-[430px] flex-col overflow-hidden bg-vp-bg font-sans text-vp-ink">
-        <SyncStatus onOpenDemo={() => setDemoOpen(true)} />
+      <div className="v-shell flex h-[100dvh] w-full max-w-[430px] flex-col overflow-hidden bg-vp-bg font-sans text-vp-ink">
+        <SyncStatus />
         <main ref={scrollRef} className="vp-scroll relative flex-1 overflow-y-auto">
-          <ActivityBanner />
-          <AnimatePresence mode="wait" initial={false}>
-            <PageTransition key={location.pathname}>
-              <Routes location={location}>
-                <Route path="/" element={<Home />} />
-                <Route path="/sell" element={<RecordSale />} />
-                <Route path="/ledger" element={<Ledger />} />
-                <Route path="/payments" element={<PaymentActivity />} />
-                <Route path="/payments/:id" element={<PaymentReview />} />
-                <Route path="/customers" element={<Customers />} />
-                <Route path="/customers/:id" element={<CustomerDetail />} />
-                <Route path="/insights" element={<Insights />} />
-                <Route path="/forecast" element={<Forecast />} />
-                <Route path="/profile" element={<FinancialProfile />} />
-                {/* SAKSHAM routes */}
-                <Route path="/recommendation/:productId" element={<Recommendation />} />
-                <Route path="/why/:productId" element={<WhyEvidence />} />
-                <Route path="/memory" element={<EconomicMemory />} />
-                <Route path="/ask" element={<AskSaksham />} />
-                <Route path="/scan" element={<ScanEvidence />} />
-                <Route path="*" element={<Home />} />
-              </Routes>
-            </PageTransition>
-          </AnimatePresence>
-          <DemoSheet open={demoOpen} onClose={() => setDemoOpen(false)} />
+          <PageTransition key={location.pathname}>
+            <Routes location={location}>
+              <Route path="/" element={<Home />} />
+              <Route
+                path="/verify"
+                element={<Verify share={share} clearShare={() => setShare(undefined)} />}
+              />
+              <Route path="/sell" element={<RecordSale />} />
+              <Route path="/ledger" element={<Ledger />} />
+              <Route path="/payments" element={<PaymentActivity />} />
+              <Route path="/payments/:id" element={<PaymentReview />} />
+              <Route path="/customers" element={<Customers />} />
+              <Route path="/customers/:id" element={<CustomerDetail />} />
+              <Route path="/insights" element={<Insights />} />
+              <Route path="/forecast" element={<Forecast />} />
+              <Route path="/profile" element={<FinancialProfile />} />
+              {/* SAKSHAM routes */}
+              <Route path="/recommendation/:productId" element={<Recommendation />} />
+              <Route path="/why/:productId" element={<WhyEvidence />} />
+              <Route path="/memory" element={<EconomicMemory />} />
+              <Route path="/ask" element={<AskSaksham />} />
+              <Route path="/scan" element={<ScanEvidence />} />
+              <Route path="*" element={<Home />} />
+            </Routes>
+          </PageTransition>
         </main>
         <BottomNav />
       </div>
-    </div>);
-
+    </div>
+  );
 }

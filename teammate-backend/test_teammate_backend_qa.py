@@ -1,4 +1,8 @@
 import os
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
+from uuid import uuid4
 import sys
 import unittest
 from datetime import datetime, timezone, timedelta
@@ -6,9 +10,29 @@ from fastapi.testclient import TestClient
 
 backend_dir = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, backend_dir)
+# Never run QA against the developer's working ledger.
+temp_db = tempfile.TemporaryDirectory()
+os.environ["DATABASE_URL"] = f"sqlite:///{temp_db.name}/qa.db"
 from app.main import app as teammate_app
 from app.database import Base, engine, SessionLocal
-from app import models, crud, schemas
+from app import models
+
+
+def tearDownModule():
+    engine.dispose()
+    temp_db.cleanup()
+
+
+def settlement(txn, kind="alert"):
+    return {
+        "merchant_id": txn["merchant_id"],
+        "transaction_id": txn["transaction_id"],
+        "amount": txn["amount"],
+        "kind": kind,
+        "evidence_id": sha256(uuid4().bytes).hexdigest(),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
+
 
 
 class TestTeammateBackendQA(unittest.TestCase):
@@ -92,88 +116,141 @@ class TestTeammateBackendQA(unittest.TestCase):
         res = self.client.get("/transactions/non_existent_99999")
         self.assertEqual(res.status_code, 404)
 
-    def test_06_payments_reconciliation_exact_and_duplicate(self):
-        # Create a pending transaction
-        txn_id = "test-pay-txn-exact"
-        self.client.post("/transactions", json={
-            "transaction_id": txn_id,
-            "merchant_id": "merchant_test_pay",
-            "item": "Samosa",
-            "quantity": 2,
-            "amount": 40.0
-        })
+    def bill(self, **overrides):
+        payload = {"merchant_id": "shop", "item": "Tea", "amount": 40, **overrides}
+        response = self.client.post("/transactions", json=payload)
+        self.assertEqual(response.status_code, 200, response.text)
+        return response.json()
 
-        # Submit structured payment for exact amount
-        now = datetime.now(timezone.utc).isoformat()
-        pay_payload = {
-            "merchant_id": "merchant_test_pay",
-            "type": "CREDIT",
-            "amount": 40.0,
-            "reference": "UPI999888777111",
-            "timestamp": now
-        }
-        res = self.client.post("/payments", json=pay_payload)
-        self.assertEqual(res.status_code, 200)
-        result = res.json()
-        self.assertTrue(result["payment"]["matched"])
-        self.assertIsNotNone(result["matched_transaction"])
+    def settle(self, payload, status=200):
+        response = self.client.post("/payments/settle", json=payload)
+        self.assertEqual(response.status_code, status, response.text)
+        return response.json()
+
+    def test_06_exact_bill_and_duplicate(self):
+        first, second = self.bill(), self.bill()
+        payload = settlement(second)
+        result = self.settle(payload)
+        self.assertEqual(result["matched_transaction"]["transaction_id"], second["transaction_id"])
         self.assertEqual(result["matched_transaction"]["status"], "PAID")
-
-        # Duplicate payment submission with SAME reference
-        res_dup = self.client.post("/payments", json=pay_payload)
-        self.assertEqual(res_dup.status_code, 200)
-        self.assertIn("already processed", res_dup.json()["message"])
-
-    def test_07_payment_raw_sms_matching(self):
-        # Create pending txn
-        txn_id = "test-raw-sms-exact"
-        self.client.post("/transactions", json={
-            "transaction_id": txn_id,
-            "merchant_id": "merchant_test_sms",
-            "item": "Biscuits",
-            "quantity": 1,
-            "amount": 100.0
-        })
-
-        # Submit raw bank SMS
-        sms_payload = {
-            "merchant_id": "merchant_test_sms",
-            "message": "Rs. 100.00 credited to your A/c on 08-09-2026 via UPI Ref 888777666555",
-            "sender": "HDFCBK"
-        }
-        res = self.client.post("/payments/raw", json=sms_payload)
-        self.assertEqual(res.status_code, 200)
-        result = res.json()
+        self.assertEqual(result["matched_transaction"]["payment_kind"], "alert")
         self.assertTrue(result["payment"]["matched"])
+        self.assertEqual(result["payment"]["evidence_id"], payload["evidence_id"])
+        self.assertEqual(self.settle(payload)["payment"], result["payment"])
+        self.settle({**payload, "transaction_id": first["transaction_id"]}, 409)
+        self.settle({**payload, "kind": "manual"}, 409)
+        self.settle(settlement(second), 409)
+        unpaid = self.client.get("/transactions/pending?merchant_id=shop").json()
+        self.assertIn(first["transaction_id"], [t["transaction_id"] for t in unpaid])
 
-    def test_08_payment_manual_match_and_skip(self):
-        # Create unmatched payment
-        pay_payload = {
-            "merchant_id": "merchant_manual",
-            "type": "CREDIT",
-            "amount": 75.0,
-            "reference": "MANUALREF123"
-        }
-        res = self.client.post("/payments", json=pay_payload)
-        pay_id = res.json()["payment"]["payment_id"]
+    def test_07_legacy_routes_and_raw_data_rejected(self):
+        txn = self.bill(merchant_id="privacy")
+        for endpoint, payload in [
+            ("/payments", {"type": "CREDIT", "amount": 40}),
+            ("/payments", {"type": "DEBIT", "amount": 40}),
+            ("/payments/raw", {"message": "Rs.40 received via UPI Ref 888777666555"}),
+        ]:
+            self.assertEqual(self.client.post(endpoint, json=payload).status_code, 410)
+        bypass = self.client.patch("/payments/old/match", json={"transaction_id": txn["transaction_id"]})
+        self.assertEqual(bypass.status_code, 410)
+        for field in ["raw_message", "reference", "sender", "type"]:
+            error = self.settle({**settlement(txn), field: "private"}, 422)
+            self.assertNotIn("private", str(error))
+        self.assertEqual(self.client.get("/payments?merchant_id=privacy").json(), [])
+        result = self.settle(settlement(txn))
+        self.assertNotIn("raw_message", result["payment"])
+        self.assertNotIn("reference", result["payment"])
 
-        # Create pending transaction
-        txn_res = self.client.post("/transactions", json={
-            "merchant_id": "merchant_manual",
-            "item": "Oil",
-            "quantity": 1,
-            "amount": 75.0
-        })
-        txn_id = txn_res.json()["transaction_id"]
+    def test_08_validation_and_manual_confirmation(self):
+        now = datetime.now(timezone.utc)
+        old = (now - timedelta(days=2)).isoformat()
+        txn = self.bill(created_at=old)
+        payload = settlement(txn)
+        for field, value, status in [
+            ("evidence_id", "abc", 422), ("amount", 0, 422), ("amount", -1, 422),
+            ("amount", 40.001, 422), ("amount", 39.99, 409), ("merchant_id", "another", 404),
+            ("transaction_id", "unknown", 404), ("kind", "cash", 422),
+        ]:
+            self.settle({**payload, field: value}, status)
+        self.settle(payload, 409)  # alert too far from bill
+        self.settle({**payload, "timestamp": old})  # delayed upload is valid
+        credit = self.bill(method="credit", created_at=old)
+        self.settle({**settlement(credit), "timestamp": old}, 409)
+        self.settle(settlement(credit, "manual"))
+        future = (now + timedelta(days=1)).isoformat()
+        self.settle({**settlement(self.bill(), "manual"), "timestamp": future}, 409)
 
-        # Manual match
-        patch_res = self.client.patch(f"/payments/{pay_id}/match", json={"transaction_id": txn_id})
-        self.assertEqual(patch_res.status_code, 200)
-        self.assertEqual(patch_res.json()["matched_transaction"]["status"], "PAID")
+    def test_multi_item_cash_summary_and_ml(self):
+        items = [{"name": "Tea", "qty": 2, "unitPrice": 10},
+                 {"name": "Rice", "qty": 0.5, "unitPrice": 60}]
+        local_time = datetime.now(timezone(timedelta(hours=5, minutes=30)))
+        txn = self.bill(items=items, method="cash", amount=50, merchant_id="cash", created_at=local_time.isoformat())
+        self.assertEqual(txn["items"], items)
+        self.assertEqual(txn["paid_at"], txn["created_at"])
+        self.assertEqual(datetime.fromisoformat(txn["paid_at"]), local_time)
+        self.assertEqual(txn["payment_kind"], "cash")
+        self.assertEqual(txn["status"], "PAID")
+        self.settle(settlement(txn), 409)
+        summary = self.client.get("/transactions/today?merchant_id=cash").json()
+        self.assertEqual(summary["total_transactions"], 1)
+        self.assertEqual(summary["total_paid_amount"], 50)
+        insights = self.client.get("/transactions/insights?merchant_id=cash").json()
+        self.assertEqual(insights["top_product"], "Rice")
+        self.assertEqual(insights["daily_revenue"][-1]["revenue"], 50)
+        ml = self.client.get("/transactions/intelligence/ml2?merchant_id=cash").json()
+        self.assertEqual(ml["status"], "success")
+        self.assertEqual(ml["insights"]["product_demand"], {"Tea": 2, "Rice": 0.5})
+        self.assertEqual(ml["health"]["payment_collection_rate"], 1)
 
-        # Try to match again to already paid txn -> 409 Conflict
-        patch_err = self.client.patch(f"/payments/{pay_id}/match", json={"transaction_id": txn_id})
-        self.assertEqual(patch_err.status_code, 409)
+    def test_fractional_unit_rates_and_per_line_rounding(self):
+        txn = self.bill(quantity=3, amount=100)
+        payload = {"transaction_id": txn["transaction_id"], "merchant_id": "shop", "amount": 100,
+                   "items": [{"name": "Tea", "qty": 3, "unitPrice": 100 / 3}]}
+        result = self.client.post("/transactions", json=payload)
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(result.json()["transaction_id"], txn["transaction_id"])
+        items = [{"name": "Rice", "qty": 0.5, "unitPrice": 0.25},
+                 {"name": "Tea", "qty": 0.5, "unitPrice": 0.25}]
+        self.assertEqual(self.bill(items=items, amount=0.26)["amount"], 0.26)
+
+    def test_forecast_with_sales_and_payments(self):
+        today = datetime.now(timezone.utc)
+        for days_ago in range(8):
+            created = today - timedelta(days=days_ago)
+            txn = self.bill(merchant_id="forecast", created_at=created.isoformat())
+            self.settle({**settlement(txn), "timestamp": created.isoformat()})
+        result = self.client.get("/transactions/intelligence/ml2?merchant_id=forecast").json()
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(result["health"]["payment_collection_rate"], 1)
+        self.assertGreater(result["forecast"]["next_7_days_revenue"], 0)
+
+    def test_invalid_bills_and_id_conflicts(self):
+        line = {"name": "Tea", "qty": 2, "unitPrice": 20}
+        for override in [{"items": []}, {"quantity": 0}, {"amount": 2.001},
+                         {"items": [line], "amount": 41}, {"method": "whatever"},
+                         {"items": [{**line, "qty": -1}]}, {"items": [{**line, "name": " "}]}]:
+            payload = {"item": "Tea", "amount": 40, **override}
+            self.assertEqual(self.client.post("/transactions", json=payload).status_code, 422)
+        txn = self.bill(transaction_id="immutable")
+        for override in [{"amount": 42}, {"merchant_id": "elsewhere"}, {"method": "cash"}]:
+            payload = {"transaction_id": txn["transaction_id"], "merchant_id": "shop",
+                       "item": "Tea", "amount": 40, **override}
+            self.assertEqual(self.client.post("/transactions", json=payload).status_code, 409)
+
+    def test_concurrent_confirmation_is_atomic(self):
+        for mode in ("repeat", "different_bill", "different_evidence"):
+            txn = self.bill(merchant_id=mode)
+            left = settlement(txn)
+            right = left.copy()
+            if mode == "different_bill":
+                right["transaction_id"] = self.bill(merchant_id=mode)["transaction_id"]
+            elif mode == "different_evidence":
+                right = settlement(txn)
+            with ThreadPoolExecutor(max_workers=2) as group:
+                results = list(group.map(lambda p: self.client.post("/payments/settle", json=p), [left, right]))
+            expected = [200, 200] if mode == "repeat" else [200, 409]
+            self.assertEqual(sorted(r.status_code for r in results), expected)
+            self.assertEqual(len(self.client.get(f"/payments?merchant_id={mode}").json()), 1)
 
     def test_09_saksham_products_inventory_invoices(self):
         # Create product

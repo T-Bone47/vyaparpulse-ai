@@ -1,4 +1,3 @@
-import React from 'react';
 import { motion } from 'framer-motion';
 import { Keyboard, Mic, Square } from 'lucide-react';
 import { AnalyzingNote } from '../ui/States';

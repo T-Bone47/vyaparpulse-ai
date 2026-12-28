@@ -2,7 +2,7 @@
 
 Offline voice logging for a shop counter. The merchant says
 **"Merc, two samosas for fifty rupees"** and a structured `PENDING` transaction
-lands in the day's list, ready for the payment-matching module to settle.
+lands in the day's list for review in Vigil.
 
 ```
 smart_merchant_voice_agent/
@@ -37,7 +37,7 @@ Browser console (bundled with the backend) uses the same API.
 ```
 
 That creates a venv, installs dependencies, downloads the ~40 MB speech model
-once, and serves on port 8000. Open http://127.0.0.1:8000 to use it straight
+once, and serves on port 8203. Open http://127.0.0.1:8203 to use it straight
 from a browser — no phone needed.
 
 **2. App** — with the backend running:
@@ -50,8 +50,8 @@ flutter run
 
 Tap the gear icon and set the backend address:
 
-- Android emulator → `10.0.2.2:8000` (already the default)
-- Real phone → your computer's LAN address, e.g. `192.168.1.7:8000`
+- Android emulator → `10.0.2.2:8203`
+- Real phone → your computer's LAN address, e.g. `192.168.1.7:8203`
   (`ipconfig` on Windows, `ifconfig` on Mac/Linux). Same Wi-Fi, both devices.
 
 ### Windows: enable Developer Mode first
@@ -79,9 +79,8 @@ Say **"each"** when you quote a per-piece price: "two samosas each fifty
 rupees" bills ₹100, while "two samosas for fifty rupees" bills ₹50. The list
 shows the rate it used — `Samosa ×2 @ ₹50`.
 
-A sale becomes `PENDING` immediately. It flips to `PAID` when the
-payment-matching module posts a matching credit, or when you tap the tag.
-Anything still pending after 7 minutes is flagged overdue.
+A voice capture starts pending. The voice console flags pending drafts after
+seven minutes. Use Vigil for the final bill and its payment status.
 
 ### The wake word is heard as "mark"
 
@@ -91,18 +90,11 @@ those as a hit plus a fuzzy match for anything else merc-shaped, which is why
 it works on a real device. Ordinary shop talk doesn't trip it. Tune with
 `WAKE_FUZZ` in `backend/.env`.
 
-## The hand-off to payment matching
+## Payment confirmations
 
-The voice agent never decides whether a customer paid. The other module posts
-what it read from the SMS or UPI notification:
-
-```json
-POST /api/payments/match
-{ "amount": 50, "timestamp": "2026-08-29T10:18:00Z", "direction": "CREDIT" }
-```
-
-The oldest pending sale with that amount inside the window flips to `PAID`.
-Full API in `backend/README.md`.
+Voice captures are pending drafts. Confirm a specific bill in Vigil and sync
+its outcome to the ledger via POST /payments/settle on port 8000. Payment
+alerts stay on the device. The voice service cannot settle a bill.
 
 ## Accuracy comes from the catalog
 
@@ -118,7 +110,7 @@ A 40 MB model picking from 128 shop words beats a 1 GB model picking from
 ## Tests
 
 ```bash
-cd backend && python -m pytest -q     # 50 tests, no mic or model needed
+cd backend && python -m pytest -q     # no mic or model needed
 cd app && flutter test
 ```
 

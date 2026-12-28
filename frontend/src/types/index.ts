@@ -18,7 +18,11 @@ export interface Transaction {
   amount: number;
   receivedAmount: number;
   time: string;
-  dayLabel: 'Today' | 'Yesterday';
+  dayLabel: string;
+  createdAt?: string;
+  paidAt?:string;
+  evidenceId?:string;
+  paymentKind?: 'manual'|'alert';
   status: PaymentStatus;
   method: PaymentMethod;
   syncedOffline?: boolean;

@@ -1,4 +1,3 @@
-import React from 'react';
 import { ChevronRight, CloudOff } from 'lucide-react';
 import { StatusBadge } from './StatusBadge';
 import { formatRupees, itemSummary } from '../../utils/format';
@@ -22,7 +21,7 @@ export function TransactionRow({ txn, onOpen, showDay = false }: TransactionRowP
   txn.status === 'pending' ?
   `${formatRupees(due)} to collect` :
   txn.status === 'paid' ?
-  'received' :
+  txn.paymentKind === 'alert' ? 'alert matched' : txn.paymentKind === 'manual' ? 'manual check' : txn.method==='cash' ? 'cash' : 'received' :
   'sale unclear';
 
   const Wrapper = onOpen ? 'button' : 'div';

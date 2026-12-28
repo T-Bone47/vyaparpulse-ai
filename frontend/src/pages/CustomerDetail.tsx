@@ -1,9 +1,8 @@
-import React from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { MessageSquare, Phone, Users } from 'lucide-react';
 import { AppBar } from '../components/shell/AppBar';
 import { Surface } from '../components/ui/Surface';
-import { Button } from '../components/ui/Button';
+
 import { TransactionRow } from '../components/ui/TransactionRow';
 import { CollectionBar } from '../components/charts/CollectionBar';
 import { EmptyState, Skeleton, SkeletonRows } from '../components/ui/States';
@@ -15,7 +14,7 @@ export function CustomerDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { customers, transactions, dataState } = useApp();
-  const customer = customers.find((c) => c.id === id);
+  const customer = customers.find((c) => c.id === encodeURIComponent(id??""));
 
   if (dataState === 'loading') {
     return (
@@ -100,21 +99,16 @@ export function CustomerDetail() {
           </div>
         </Surface>
 
-        {customer.pending > 0 ?
-        <div className="grid grid-cols-2 gap-2.5">
-            <Button icon={<MessageSquare size={16} aria-hidden="true" />}>Send reminder</Button>
-            <Button variant="secondary" icon={<Phone size={16} aria-hidden="true" />}>
-              Call
-            </Button>
-          </div> :
-        null}
-
+        {customer.pending>0 && <div className="flex gap-3">
+          <a className="v-secondary flex items-center gap-2" href={'sms:'+customer.phone+'?body='+encodeURIComponent('A reminder that '+formatRupees(customer.pending)+' is pending. Please check your payment records.')}><MessageSquare size={16}/>Draft reminder</a>
+          {customer.phone && <a className="v-secondary flex items-center gap-2" href={'tel:'+customer.phone}><Phone size={16}/>Call</a>}
+        </div>}
         <section aria-label="Their transactions">
           <SectionHeader title="Their transactions" hint={`Last purchase ${customer.lastPurchase}`} />
           {theirs.length ?
           <ul className="divide-y divide-vp-line overflow-hidden rounded-vp border border-vp-line bg-vp-surface">
               {theirs.map((t) =>
-            <TransactionRow key={t.id} txn={t} showDay />
+            <TransactionRow key={t.id} txn={t} showDay onOpen={()=>navigate("/payments/"+t.id)} />
             )}
             </ul> :
 

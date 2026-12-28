@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, String, Integer, Float, DateTime, Boolean, ForeignKey, Text, JSON
+from sqlalchemy import Column, String, Float, DateTime, Boolean, ForeignKey, Text, JSON
 from sqlalchemy.orm import relationship
 
 from app.database import Base
@@ -15,6 +15,13 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def as_utc(value: datetime) -> datetime:
+    # SQLite drops the timezone on retrieval. Always store UTC wall time.
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
 class Transaction(Base):
     __tablename__ = "transactions"
 
@@ -23,7 +30,9 @@ class Transaction(Base):
 
     customer_name = Column(String, nullable=True, index=True)  # optional; set by voice-agent
     item = Column(String, nullable=False)
-    quantity = Column(Integer, default=1)
+    quantity = Column(Float, default=1)
+    items = Column(JSON, nullable=False, default=list)
+    method = Column(String, nullable=False, default="upi")
     amount = Column(Float, nullable=False)
 
     created_at = Column(DateTime(timezone=True), default=utcnow, index=True)
@@ -32,7 +41,11 @@ class Transaction(Base):
     paid_at = Column(DateTime(timezone=True), nullable=True)
     payment_id = Column(String, ForeignKey("payments.payment_id"), nullable=True)
 
-    payment = relationship("Payment", back_populates="transactions")
+    payment = relationship("Payment", back_populates="transactions", lazy="joined")
+
+    @property
+    def payment_kind(self):
+        return self.payment.kind if self.payment else None
 
 
 class Payment(Base):
@@ -45,13 +58,13 @@ class Payment(Base):
     amount = Column(Float, nullable=False)
     timestamp = Column(DateTime(timezone=True), nullable=False, index=True)
 
-    # Raw text of the SMS/notification, kept for debugging & audit trail.
-    raw_message = Column(String, nullable=True)
-
-    # Best-effort unique fingerprint of the source message (e.g. hash of raw
-    # text + sender), used for duplicate-payment prevention when the bank
-    # doesn't give us a clean reference/UTR number.
+    kind = Column(String, nullable=True)  # alert, manual, cash or null for pre-Vigil rows
+    # Reuse the unique index on existing ledgers. Only opaque digests are written.
     dedupe_key = Column(String, unique=True, index=True, nullable=True)
+
+    @property
+    def evidence_id(self):
+        return self.dedupe_key if self.kind in ("alert", "manual") else None
 
     processed = Column(Boolean, default=False)  # True once matched or explicitly skipped
     matched = Column(Boolean, default=False)    # True only if it produced a PAID transaction

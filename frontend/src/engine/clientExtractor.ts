@@ -10,31 +10,18 @@ export interface ClientExtractionResult {
 interface KnownProduct {
   name: string;
   aliases: string[];
-  defaultPrice?: number;
 }
 
 const KNOWN_PRODUCTS: KnownProduct[] = [
-  { name: 'Tea (loose)', aliases: ['tea', 'chai', 'tea powder', 'loose tea'], defaultPrice: 20 },
-  { name: 'Samosa', aliases: ['samosa', 'samosas', 'somosa'], defaultPrice: 15 },
-  { name: 'Notebook', aliases: ['notebook', 'notebooks', 'copy', 'books', 'book'], defaultPrice: 40 },
-  { name: 'Bottled Water', aliases: ['water', 'bottled water', 'water bottle', 'bisleri'], defaultPrice: 20 },
-  { name: 'Biscuits', aliases: ['biscuit', 'biscuits', 'cookies', 'parle'], defaultPrice: 20 },
-  { name: 'Milk', aliases: ['milk', 'doodh'], defaultPrice: 30 },
-  { name: 'Chips', aliases: ['chips', 'lays', 'wafer', 'wafers'], defaultPrice: 20 },
-  { name: 'Coffee', aliases: ['coffee', 'kaapi'], defaultPrice: 25 },
+  { name: 'Tea', aliases: ['tea', 'chai', 'tea powder', 'loose tea'] },
+  { name: 'Samosa', aliases: ['samosa', 'samosas', 'somosa'] },
+  { name: 'Notebook', aliases: ['notebook', 'notebooks', 'copy', 'books', 'book'] },
+  { name: 'Bottled Water', aliases: ['water', 'bottled water', 'water bottle', 'bisleri'] },
+  { name: 'Biscuits', aliases: ['biscuit', 'biscuits', 'cookies', 'parle'] },
+  { name: 'Milk', aliases: ['milk', 'doodh'] },
+  { name: 'Chips', aliases: ['chips', 'lays', 'wafer', 'wafers'] },
+  { name: 'Coffee', aliases: ['coffee', 'kaapi'] },
 ];
-
-const KNOWN_CUSTOMERS: Record<string, string> = {
-  jack: 'Jack',
-  rahul: 'Rahul Sharma',
-  anita: 'Anita Stores',
-  vikram: 'Vikram Kumar',
-  priya: 'Priya Traders',
-  suresh: 'Suresh Kirana',
-  meena: 'Meena Devi',
-  ravi: 'Ravi Yadav',
-  raju: 'Raju',
-};
 
 const NUMBER_WORDS: Record<string, number> = {
   zero: 0, a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5,
@@ -75,7 +62,7 @@ function parseWordNumber(phrase: string): number | null {
 
 export class ClientExtractor {
   static extract(rawText: string): ClientExtractionResult {
-    const text = (rawText || '').trim();
+    const text = (rawText || '').trim().replace(/(\d),(?=\d)/g, '$1').replace(/\bteas\b/ig,'tea');
     if (!text) {
       return { ok: false, transaction: null, reason: "Didn't catch the sale details." };
     }
@@ -95,17 +82,9 @@ export class ClientExtractor {
 
     // 1. Detect Customer
     let detectedCustomer: string | null = null;
-    for (const w of words) {
-      if (KNOWN_CUSTOMERS[w]) {
-        detectedCustomer = KNOWN_CUSTOMERS[w];
-        break;
-      }
-    }
-    if (!detectedCustomer) {
-      const match = lower.match(/\b(?:customer|to|for|bhaiya)\s+([a-z]{3,})\b/);
-      if (match && !['rupees', 'rupee', 'each', 'cash', 'upi', 'sale'].includes(match[1])) {
-        detectedCustomer = match[1].charAt(0).toUpperCase() + match[1].slice(1);
-      }
+    const match = lower.match(/\b(?:customer|to|bhaiya)\s+([a-z]{3,})\b/);
+    if (match && !['rupees', 'rupee', 'each', 'cash', 'upi', 'sale'].includes(match[1])) {
+      detectedCustomer = match[1].charAt(0).toUpperCase() + match[1].slice(1);
     }
 
     // 2. Detect Product
@@ -130,7 +109,7 @@ export class ClientExtractor {
     if (sellForMatch) {
       const qVal = parseWordNumber(sellForMatch[1]) ?? 1;
       const amtVal = parseWordNumber(sellForMatch[3]) ?? parseFloat(sellForMatch[3]);
-      if (amtVal && !isNaN(amtVal)) {
+      if (!isPerUnit && amtVal && !isNaN(amtVal)) {
         return {
           ok: true,
           transaction: {
@@ -142,7 +121,7 @@ export class ClientExtractor {
             timestamp: new Date().toISOString(),
             status: 'PENDING',
             raw_text: text,
-            confidence: 1.0,
+            confidence: null,
             customer: detectedCustomer,
           },
         };
@@ -167,7 +146,7 @@ export class ClientExtractor {
             timestamp: new Date().toISOString(),
             status: 'PENDING',
             raw_text: text,
-            confidence: 1.0,
+            confidence: null,
             customer: detectedCustomer,
           },
         };
@@ -200,14 +179,16 @@ export class ClientExtractor {
       quantity = parseWordNumber(qtyMatch[1]) ?? 1;
     }
 
+    const countBeforeItem = lower.match(/\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?!rupees?|rs\b)([a-z]+)/);
+    if (!qtyMatch && countBeforeItem) quantity = parseWordNumber(countBeforeItem[1]) ?? 1;
+    if ((qtyMatch || countBeforeItem) && !currMatch && !isPerUnit &&
+        (text.match(/\b\d+(?:\.\d+)?\b/g)?.length ?? 0) < 2) {
+      return { ok: false, transaction: null, reason: 'Include the sale amount to continue.' };
+    }
+
     // Final checks
     if (!amount || isNaN(amount) || amount <= 0) {
-      // If we have product with default price
-      if (matchedProduct && matchedProduct.defaultPrice) {
-        amount = matchedProduct.defaultPrice * quantity;
-      } else {
-        return { ok: false, transaction: null, reason: "Didn't catch the sale details." };
-      }
+      return { ok: false, transaction: null, reason: 'Include the sale amount to continue.' };
     }
 
     if (isPerUnit && quantity > 1) {
@@ -224,7 +205,7 @@ export class ClientExtractor {
           timestamp: new Date().toISOString(),
           status: 'PENDING',
           raw_text: text,
-          confidence: 1.0,
+          confidence: null,
           customer: detectedCustomer,
         },
       };
@@ -241,7 +222,7 @@ export class ClientExtractor {
         timestamp: new Date().toISOString(),
         status: 'PENDING',
         raw_text: text,
-        confidence: 1.0,
+        confidence: null,
         customer: detectedCustomer,
       },
     };

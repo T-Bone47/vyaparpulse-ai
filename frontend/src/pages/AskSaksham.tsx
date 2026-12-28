@@ -1,9 +1,18 @@
+import {native,vigil} from '../services/recognition'
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, Mic, MicOff, ChevronRight, Zap, Package, TrendingUp, DollarSign, HelpCircle } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
-import type { SakshamResponse } from '../types';
+interface SpeechInput {
+  lang: string;
+  onend: () => void;
+  onerror: () => void;
+  onresult: (event: { results: SpeechRecognitionResultList }) => void;
+  start(): void;
+  abort(): void;
+}
+type SpeechConstructor = new () => SpeechInput;
 
 /**
  * Ask SAKSHAM Screen
@@ -21,7 +30,7 @@ const QUICK_QUERIES = [
   { label: 'What changed this week?', icon: Zap, category: 'memory' },
   { label: 'What should I buy tomorrow?', icon: Package, category: 'inventory' },
   { label: 'Which product is selling fastest?', icon: TrendingUp, category: 'demand' },
-  { label: 'Why is tea stock so low?', icon: Package, category: 'stockout' },
+  { label: 'What are today’s sales?', icon: Package, category: 'stockout' },
   { label: 'Which supplier increased prices?', icon: DollarSign, category: 'margin' },
   { label: 'How much money do I need for stock?', icon: DollarSign, category: 'capital' },
 ];
@@ -39,55 +48,58 @@ export function AskSaksham() {
   const navigate = useNavigate();
   const { askSaksham } = useApp();
   const [query, setQuery] = React.useState('');
-  const [response, setResponse] = React.useState<SakshamResponse | null>(null);
-  const [isProcessing, setIsProcessing] = React.useState(false);
+  const [asked, setAsked] = React.useState('');
+  const response = React.useMemo(() => asked ? askSaksham(asked) : null, [asked, askSaksham]);
   const [listening, setListening] = React.useState(false);
+  const [voiceError, setVoiceError] = React.useState('');
+  const recognitionRef = React.useRef<SpeechInput | null>(null);
+  React.useEffect(() => () => recognitionRef.current?.abort(), []);
 
-  // Web Speech API for voice input (browser-native, no Vosk needed on this path)
-  const recognitionRef = React.useRef<SpeechRecognition | null>(null);
-
-  const handleAsk = React.useCallback((text: string) => {
+  function handleAsk(text: string) {
     if (!text.trim()) return;
-    setIsProcessing(true);
-    setResponse(null);
-    // Small delay for UX feel — computation is instant
-    setTimeout(() => {
-      const result = askSaksham(text);
-      setResponse(result);
-      setIsProcessing(false);
-    }, 300);
-  }, [askSaksham]);
+    setVoiceError('');
+    setAsked(text.trim());
+  }
 
-  const handleVoice = React.useCallback(() => {
+  function handleVoice() {
     if (listening) {
-      recognitionRef.current?.stop();
+      recognitionRef.current?.abort();
+      recognitionRef.current = null;
       setListening(false);
       return;
     }
-
-    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      alert('Voice input is not available in this browser. Please type your question.');
-      return;
+    if(native){
+      setListening(true)
+      void vigil.dictate().then(({text})=>{setQuery(text);handleAsk(text)})
+        .catch(()=>setVoiceError('Voice unavailable. Please type your question.'))
+        .finally(()=>setListening(false))
+      return
     }
-
-    const rec = new SpeechRecognition();
-    rec.lang = 'en-IN';
-    rec.interimResults = false;
-    rec.maxAlternatives = 1;
-
-    rec.onstart = () => setListening(true);
-    rec.onend = () => setListening(false);
-    rec.onresult = (event: SpeechRecognitionEvent) => {
-      const transcript = event.results[0][0].transcript;
-      setQuery(transcript);
-      handleAsk(transcript);
+    const browser = window as Window & { SpeechRecognition?: SpeechConstructor; webkitSpeechRecognition?: SpeechConstructor };
+    const Speech = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
+    if (!Speech) return setVoiceError('Voice input is unavailable here. Please type your question.');
+    const failed = () => {
+      setListening(false);
+      setVoiceError('Could not hear your question. Check microphone access or type below.');
     };
-    rec.onerror = () => setListening(false);
-
-    recognitionRef.current = rec;
-    rec.start();
-  }, [listening, handleAsk]);
+    try {
+      const rec = new Speech();
+      rec.lang = 'en-IN';
+      rec.onend = () => setListening(false);
+      rec.onresult = event => {
+        const transcript = event.results[0][0].transcript;
+        setQuery(transcript);
+        handleAsk(transcript);
+      };
+      rec.onerror = () => { if (recognitionRef.current === rec) failed(); };
+      recognitionRef.current = rec;
+      setVoiceError('');
+      setListening(true);
+      rec.start();
+    } catch {
+      failed();
+    }
+  }
 
   return (
     <motion.div
@@ -99,7 +111,7 @@ export function AskSaksham() {
       {/* Header */}
       <div className="sticky top-0 z-10 bg-vp-surface border-b border-vp-line px-4 pt-safe-top">
         <div className="flex items-center gap-3 h-14">
-          <button onClick={() => navigate(-1)} className="p-1.5 -ml-1.5 rounded-lg text-vp-ink-2 active:scale-95">
+          <button aria-label="Back" onClick={() => navigate(-1)} className="p-1.5 -ml-1.5 rounded-lg text-vp-ink-2 active:scale-95">
             <ArrowLeft size={22} />
           </button>
           <div>
@@ -120,12 +132,12 @@ export function AskSaksham() {
         >
           <div className="flex items-start gap-3">
             <div className="flex-1">
-              <textarea
+              <textarea aria-label="Business question"
                 className="w-full text-sm text-vp-ink placeholder-vp-ink-3 bg-transparent resize-none outline-none leading-relaxed"
                 placeholder={'What should I buy tomorrow?\nnaalaiku stock vaanganum?\nkal kya kharidna chahiye?'}
                 rows={3}
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => { setQuery(e.target.value); setAsked(''); }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
@@ -151,6 +163,7 @@ export function AskSaksham() {
             </motion.button>
           </div>
 
+          {voiceError && <p role="alert" className="text-xs text-vp-ink-2">{voiceError}</p>}
           {listening && (
             <motion.div
               className="flex items-center gap-2 mt-3 pt-3 border-t border-vp-line"
@@ -173,10 +186,10 @@ export function AskSaksham() {
           )}
 
           <div className="flex items-center justify-between mt-3 pt-3 border-t border-vp-line">
-            <p className="text-[10px] text-vp-ink-3">English, Hindi, Tamil supported</p>
+            <p className="text-[10px] text-vp-ink-3">Voice input uses device speech services</p>
             <button
               onClick={() => handleAsk(query)}
-              disabled={!query.trim() || isProcessing}
+              disabled={!query.trim()}
               className="px-4 py-1.5 rounded-xl text-sm font-bold disabled:opacity-40 transition-opacity"
               style={{ background: 'var(--vp-brand)', color: 'white' }}
             >
@@ -186,7 +199,7 @@ export function AskSaksham() {
         </motion.div>
 
         {/* Quick queries */}
-        {!response && !isProcessing && (
+        {!response && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -219,34 +232,9 @@ export function AskSaksham() {
           </motion.div>
         )}
 
-        {/* Processing */}
-        <AnimatePresence>
-          {isProcessing && (
-            <motion.div
-              className="flex items-center gap-3 p-4 rounded-2xl border border-vp-line bg-vp-surface"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-            >
-              <div className="flex gap-1.5">
-                {[0, 1, 2].map((i) => (
-                  <motion.div
-                    key={i}
-                    className="w-2 h-2 rounded-full"
-                    style={{ background: 'var(--sk-memory)' }}
-                    animate={{ scale: [0.6, 1, 0.6] }}
-                    transition={{ repeat: Infinity, duration: 0.7, delay: i * 0.2 }}
-                  />
-                ))}
-              </div>
-              <p className="text-sm text-vp-ink-2 font-bold">Querying economic memory...</p>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
         {/* Response */}
         <AnimatePresence>
-          {response && !isProcessing && (
+          {response && (
             <motion.div
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
@@ -256,29 +244,23 @@ export function AskSaksham() {
               {/* Response block: explicitly styled not as a chat bubble, but as a report */}
               <div className="bg-vp-surface rounded-2xl border-2 border-vp-line-strong overflow-hidden shadow-sm">
                 <div className="px-4 py-4">
-                  <h2 className="text-[11px] font-black uppercase tracking-[0.1em] text-vp-ink mb-1">{response.headline}</h2>
+                  <h2 className="text-base font-bold text-vp-ink mb-1">{response.headline}</h2>
                   {response.explanation.split('\n').map((line, i) => (
                     <p key={i} className="text-sm text-vp-ink leading-relaxed mb-1">{line}</p>
                   ))}
                 </div>
 
-                {response.recommendation && (
-                  <div className="px-4 py-4 border-t-2 border-vp-line-strong" style={{ background: 'var(--vp-surface-2)' }}>
-                    <h2 className="text-[11px] font-black uppercase tracking-[0.1em] text-vp-ink mb-1">RECOMMENDATION</h2>
-                    <p className="text-sm font-bold text-vp-ink mb-3">Buy {response.recommendation.recommendedQuantity} {response.recommendation.unit}.</p>
-                    {response.actionRoute && (
-                      <button
-                        onClick={() => navigate(response.actionRoute!)}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-vp-surface border-2 border-vp-line-strong shadow-sm active:scale-95 transition-transform"
-                      >
-                        See evidence <ChevronRight size={14} />
-                      </button>
-                    )}
-                  </div>
+                {!!response.evidence.length && (
+                  <dl className="px-4 pb-4 divide-y divide-vp-line text-sm">
+                    {response.evidence.map(({ label, value }, index) => (
+                      <div key={index} className="flex gap-3 justify-between py-2">
+                        <dt className="text-vp-ink-2">{label}</dt>
+                        <dd className="font-semibold text-vp-ink text-right">{value}</dd>
+                      </div>
+                    ))}
+                  </dl>
                 )}
-                
-                {/* Fallback action if no recommendation but has action */}
-                {!response.recommendation && response.actionRoute && (
+                {response.actionRoute && (
                    <div className="px-4 pb-4">
                      <button
                         onClick={() => navigate(response.actionRoute!)}
@@ -292,7 +274,7 @@ export function AskSaksham() {
 
               {/* Ask again */}
               <button
-                onClick={() => { setResponse(null); setQuery(''); }}
+                onClick={() => { setAsked(''); setQuery(''); }}
                 className="w-full py-3 text-sm font-semibold text-vp-ink-2 text-center"
               >
                 Ask another question →
@@ -305,7 +287,7 @@ export function AskSaksham() {
         <div className="flex items-start gap-2 px-1">
           <HelpCircle size={13} className="text-vp-ink-3 mt-0.5 shrink-0" />
           <p className="text-[10px] text-vp-ink-3 leading-relaxed">
-            SAKSHAM answers use your sales data and supplier invoices. Business math is calculated deterministically — not by AI. Results are based on {' '}14 days of recorded activity.
+            Answers use your sales and supplier invoices. Demand estimates use up to 14 days of recorded activity.
           </p>
         </div>
 

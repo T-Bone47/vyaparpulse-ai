@@ -86,7 +86,7 @@ export class LiveMLAdapter implements MLAdapter {
     const res = await fetch(`${this.backendBaseUrl}/transactions/intelligence/ml2${params}`);
     if (!res.ok) throw new Error(`ML forecast endpoint returned ${res.status}`);
     const data = await res.json();
-    
+
     // Fallbacks if insufficient data or missing forecast fields
     if (data.status === 'insufficient_data' || !data.forecast || data.forecast.next_7_days_revenue === null) {
        return {
@@ -99,19 +99,19 @@ export class LiveMLAdapter implements MLAdapter {
           asOfDate: new Date().toISOString()
        };
     }
-    
+
     const expected = data.forecast.next_7_days_revenue;
-    const confScore = data.forecast.confidence ?? 0.8; 
+    const confScore = data.forecast.confidence ?? Math.max(0,1-(data.forecast.range??1237)/Math.max(1,expected));
     let confidenceLabel: 'High' | 'Moderate' | 'Low' = 'Moderate';
     if (confScore >= 0.7) confidenceLabel = 'High';
     else if (confScore >= 0.4) confidenceLabel = 'Moderate';
     else confidenceLabel = 'Low';
-    
+
     // if range is null, use the measured MAE 1237 from PHASE_2_FORECASTING.md
     const range = data.forecast.range ?? 1237;
     const low = Math.max(0, expected - range);
     const high = expected + range;
-    
+
     return {
       source: 'live',
       expectedRevenue7d: expected,

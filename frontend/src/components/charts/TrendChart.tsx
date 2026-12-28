@@ -1,4 +1,3 @@
-import React from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { formatCompactRupees, formatRupees } from '../../utils/format';
 import type { TrendPoint } from '../../types';
@@ -27,7 +26,7 @@ export function TrendChart({
         {data.map((d, i) => {
           const isCurrent = highlightLast && i === data.length - 1;
           const isPeak = i === peakIndex;
-          const pct = `${Math.max(d.value / max * 100, 6)}%`;
+          const pct = `${d.value>0 ? Math.max(d.value / max * 100, 6) : 0}%`;
           return (
             <div key={d.label} className="flex h-full flex-1 flex-col justify-end gap-1">
               {isPeak ?

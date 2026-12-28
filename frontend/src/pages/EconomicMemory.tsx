@@ -1,12 +1,11 @@
-import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowLeft, TrendingUp, TrendingDown, Package, DollarSign, Activity, ChevronRight, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, ScanLine, MessageCircle, TrendingDown, Package, DollarSign, Activity, ChevronRight, CheckCircle2 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 
 export function EconomicMemory() {
   const navigate = useNavigate();
-  const { economicMemory, topRecommendation } = useApp();
+  const { economicMemory, topRecommendation, sakshamAnalyses } = useApp();
 
   const getIcon = (type: string) => {
     switch(type) {
@@ -30,7 +29,7 @@ export function EconomicMemory() {
 
   // Group events
   const groups = [
-    { id: 'demand', label: 'DEMAND', entries: economicMemory.filter(e => e.type === 'demand_change' || e.type === 'revenue_change') },
+    { id: 'demand', label: 'DEMAND', entries: economicMemory.filter(e => e.type === 'demand_change' || e.type === 'revenue_change' || e.type === 'payment_change') },
     { id: 'supplier', label: 'SUPPLIER', entries: economicMemory.filter(e => e.type === 'supplier_price_change') },
     { id: 'inventory', label: 'INVENTORY', entries: economicMemory.filter(e => e.type === 'stockout_risk') },
     { id: 'margin', label: 'MARGIN', entries: economicMemory.filter(e => e.type === 'margin_change') }
@@ -46,7 +45,7 @@ export function EconomicMemory() {
       {/* Header */}
       <div className="sticky top-0 z-10 bg-vp-surface border-b border-vp-line px-4 pt-safe-top">
         <div className="flex items-center gap-3 h-14">
-          <button onClick={() => navigate(-1)} className="p-1.5 -ml-1.5 rounded-lg text-vp-ink-2 active:scale-95">
+          <button aria-label="Back" onClick={() => navigate(-1)} className="p-1.5 -ml-1.5 rounded-lg text-vp-ink-2 active:scale-95">
             <ArrowLeft size={22} />
           </button>
           <div>
@@ -58,26 +57,35 @@ export function EconomicMemory() {
 
       <div className="px-4 py-5 pb-10 space-y-6">
 
-        {/* INTRO */}
-        <motion.div
-          className="rounded-2xl border p-4"
-          style={{ background: 'var(--sk-memory-soft)', borderColor: 'var(--sk-memory-line)' }}
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.05 }}
-        >
-          <p className="text-[10px] font-bold uppercase tracking-wider mb-2 text-vp-ink">
-            SAKSHAM remembers how your business changes.
-          </p>
-          <p className="text-sm text-vp-ink-2 leading-relaxed">
-            Every entry is calculated directly from your sales and supplier invoices over the last 14 days.
-          </p>
-        </motion.div>
+        <div className="grid grid-cols-2 gap-3 text-sm font-semibold">
+          <button className="bg-vp-brand text-white rounded-xl py-3 flex items-center justify-center gap-2" onClick={() => navigate('/scan')}><ScanLine size={18} />Add invoice</button>
+          <button className="bg-vp-surface rounded-xl border border-vp-line py-3 flex items-center justify-center gap-2 text-vp-ink" onClick={() => navigate('/ask')}><MessageCircle size={18} />Ask Saksham</button>
+        </div>
+        {!!sakshamAnalyses.length && (
+          <section className="space-y-2">
+            <h2 className="font-bold text-vp-ink">Products</h2>
+            <p className="text-xs text-vp-ink-2">Estimated stock uses recorded purchases and sales. Daily averages include up to 14 days.</p>
+            <div className="bg-vp-surface border border-vp-line rounded-2xl divide-y divide-vp-line">
+              {sakshamAnalyses.map(({ product, demand, recommendation, stockKnown }) => (
+                <button key={product.id} className="flex w-full gap-2 px-4 py-3 text-left items-center text-vp-ink"
+                  onClick={() => navigate(!stockKnown ? '/scan' : !demand.avgDailyDemand ? '/sell'
+                    : recommendation.priority === 'routine' ? `/why/${product.id}` : `/recommendation/${product.id}`)}>
+                  <span className="flex-1 min-w-0 break-words">
+                    <strong className="text-sm">{product.name}</strong>
+                    <span className="block text-xs text-vp-ink-2">{demand.avgDailyDemand ? `${demand.avgDailyDemand} ${product.unit}/day` : 'Record a sale'}</span>
+                  </span>
+                  <span className="text-sm text-right">{stockKnown ? `${product.currentStock} ${product.unit} left` : 'Add invoice'}</span>
+                  <ChevronRight size={15} />
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
 
         {groups.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12 gap-3 text-center">
             <Activity size={40} className="text-vp-ink-3" />
-            <p className="text-vp-ink-2 font-medium">No significant changes detected</p>
+            <p className="text-vp-ink-2 font-medium">{sakshamAnalyses.length ? 'No price or demand changes to compare yet.' : 'Add a purchase and record a matching sale to track stock and margins.'}</p>
           </div>
         ) : (
           <div className="space-y-6">
@@ -105,12 +113,12 @@ export function EconomicMemory() {
 
                       <div className="flex items-center gap-4 py-3 border-y border-vp-line mb-3">
                         <div className="flex-1">
-                          <p className="text-[10px] text-vp-ink-3 uppercase font-semibold mb-1">Previous</p>
+                          <p className="text-[10px] text-vp-ink-3 uppercase font-semibold mb-1">{entry.type === 'stockout_risk' ? 'Current' : 'Previous'}</p>
                           <p className="font-bold text-vp-ink text-sm">{entry.beforeValue}</p>
                         </div>
                         <div className="text-vp-ink-3">→</div>
                         <div className="flex-1">
-                          <p className="text-[10px] text-vp-ink-3 uppercase font-semibold mb-1">New</p>
+                          <p className="text-[10px] text-vp-ink-3 uppercase font-semibold mb-1">{entry.type === 'stockout_risk' ? 'Projected' : 'New'}</p>
                           <p className="font-bold text-sm" style={{ color: getColor(entry.type) }}>{entry.afterValue}</p>
                         </div>
                       </div>

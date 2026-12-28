@@ -9,6 +9,7 @@ export class OfflineVoiceAdapter {
   private stopTimer: number | null = null;
 
   async startListening(onEvent: (event: VoiceAgentEvent) => void): Promise<void> {
+    this.currentTranscript='';
     this.isListening = true;
     this.currentTranscript = '';
     this.onEventCallback = onEvent;
@@ -29,7 +30,7 @@ export class OfflineVoiceAdapter {
 
       rec.onstart = () => {
         if (!this.isListening) {
-          try { rec.stop(); } catch {}
+          try { rec.stop(); } catch { /* Best effort during shutdown. */ }
         }
       };
 
@@ -50,7 +51,7 @@ export class OfflineVoiceAdapter {
         const candidate = (final || interim).trim();
         if (candidate) {
           this.currentTranscript = candidate;
-          this.onEventCallback?.({ type: 'partial', text: candidate });
+          this.onEventCallback?.({ type: 'partial', mode: 'local', text: candidate });
         }
 
         if (final) {
@@ -95,7 +96,7 @@ export class OfflineVoiceAdapter {
     if (this.recognition) {
       try {
         this.recognition.stop();
-      } catch {}
+      } catch { /* Best effort during shutdown. */ }
       this.recognition = null;
     }
 
@@ -113,8 +114,8 @@ export class OfflineVoiceAdapter {
     cb({
       type: 'result',
       accepted: extraction.ok,
-      cancelled: extraction.cancel,
-      reason: extraction.reason,
+      cancelled: !!extraction.cancel,
+      reason: extraction.reason ?? '',
       transcript: text,
       transaction: extraction.transaction,
     });

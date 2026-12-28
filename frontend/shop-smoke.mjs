@@ -1,0 +1,164 @@
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
+const folder = process.env.VIGIL_CAPTURES;
+const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || undefined });
+const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+const errors = [];
+page.on('pageerror', (e) => {
+  errors.push(String(e));
+  console.error(e);
+});
+page.setDefaultTimeout(25000);
+const click = async (name, role = 'button') => page.getByRole(role, { name, exact: true }).click();
+const see = async (text) => page.getByText(text, { exact: false }).first().waitFor();
+const fill = async (label, text) => page.getByLabel(label, { exact: true }).fill(text);
+const snap = async (name) => {
+  if (!folder) return;
+  mkdirSync(folder, { recursive: true });
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(550);
+  await page.screenshot({ path: folder + '/' + name + '.png' });
+};
+try {
+  await page.goto(process.env.VIGIL_URL || 'http://127.0.0.1:5417/');
+  await see('No bills yet');
+  await snap('phone');
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await snap('desktop');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await click('Try the demo');
+  await see('Sample shop');
+  await snap('demo');
+  await click('Verify', 'link');
+  await click('Wrong ref');
+  await page.locator('select').selectOption({ index: 1 });
+  await click('Check credit alert');
+  await see('No matching credit');
+  await snap('mismatch');
+  await click('Same ref');
+  await click('Check credit alert');
+  await see('Credit alert matched');
+  await snap('match');
+  await click('Check another bill');
+  await click('Same ref');
+  await page.locator('select').selectOption({ index: 1 });
+  await click('Check credit alert');
+  await see('Already used');
+  await click('Insights', 'link');
+  await see('What sells for you');
+  await snap('insights');
+  await click('30D');
+  await see('Sales per six days');
+  await click('Open revenue forecast');
+  await see('Revenue forecast');
+  await snap('forecast');
+  await click('Insights', 'link');
+  await click('View financial profile');
+  await see('Working capital readiness');
+  await snap('profile');
+  await click('Exit demo');
+  await see('No bills yet');
+  console.log('PASS: separate shop, mismatched, matched and duplicate credits, insights');
+  await click('Scan supplier invoice', 'link');
+  await click('Enter manually');
+  await fill('Supplier', 'Kiran');
+  await fill('Product', 'Rice');
+  await fill('Quantity', '5');
+  await fill('Unit', 'kg');
+  await fill('Rate (₹)', '350');
+  await click('Confirm purchase');
+  await see('Purchase saved');
+  await click('Sell', 'link');
+  await click('Enter manually');
+  await fill('Customer', 'Pranav Kumar');
+  await fill('Item 1', 'Rice');
+  await fill('Quantity', '2');
+  await fill('Price each (₹)', '450');
+  await click('Add item');
+  await fill('Item 2', 'Oil');
+  await page.getByLabel('Quantity').last().fill('4');
+  await page.getByLabel('Price each (₹)').last().fill('400');
+  await click('Review bill · ₹2,500');
+  await click('Confirm sale · ₹2,500');
+  await see('Sale recorded');
+  await page.waitForTimeout(3600);
+  await click('Check payment');
+  assert.match(await page.locator('select option:checked').textContent(), /Pranav Kumar/);
+  await snap('verify');
+  const png = await page.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 880;
+    c.height = 360;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = 'white';
+    ctx.fillRect(0, 0, 880, 360);
+    ctx.font = 'bold 46px Arial';
+    ctx.fillStyle = 'black';
+    ctx.fillText('INR 2,500.00', 42, 89);
+    ctx.fillText('UPI Ref 123456789012', 42, 186);
+    ctx.fillText('Paid at ' + new Date().toTimeString().slice(0, 5), 42, 288);
+    return c.toDataURL();
+  });
+  await page
+    .locator('input[type=file]')
+    .setInputFiles({
+      name: 'sample.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(png.split(',')[1], 'base64'),
+    });
+  await page.getByText('Ref ending · 9012', { exact: false }).waitFor({ timeout: 30000 });
+  await click('Check credit alert');
+  await see('No matching credit can be checked');
+  await click('I checked my bank app');
+  await fill('12-digit reference from your bank', '123456789012');
+  await click('Confirm manually · ₹2,500');
+  await see('Manual confirmation');
+  await page.reload();
+  await click('Home', 'link');
+  await see('Pranav Kumar');
+  await click('Stock & reorder advice', 'link');
+  await see('3 kg left');
+  await snap('stock');
+  await click('See recommendation');
+  await see('What if I buy');
+  await snap('reorder');
+  await click('See Evidence & Decision Chain');
+  await see('Demand Evidence');
+  await snap('evidence');
+  await click('Ledger', 'link');
+  await click('Customers');
+  await page.getByLabel('Search customers').waitFor();
+  await page.getByText('Pranav Kumar').first().click();
+  await see('Total purchases');
+  await click('Home', 'link');
+  await click('Ask Saksham', 'link');
+  await page.getByText('What are today’s sales?').click();
+  await see('2,500');
+  await snap('ask');
+  console.log(
+    'PASS: invoice, manual multi-item sale, pending timer, screenshot OCR, manual credit, reload, inventory, customers, Ask Saksham',
+  );
+  await click('Sell', 'link');
+  await click('Enter manually');
+  await fill('Customer', 'Second buyer');
+  await fill('Item 1', 'Biscuits');
+  await fill('Price each (₹)', '50.25');
+  await click('Review bill · ₹50.25');
+  await click('Confirm sale · ₹50.25');
+  await click('Check payment');
+  await click('I checked my bank app');
+  await fill('12-digit reference from your bank', '123456789012');
+  await click('Confirm manually · ₹50.25');
+  await see('Already used');
+  await click('Ledger', 'link');
+  await see('Second buyer');
+  console.log('PASS: replay refused across a reload, new bill remains pending');
+  assert.deepEqual(errors, []);
+} catch (e) {
+  console.log(await page.locator('body').innerText());
+  await snap('failure');
+  throw e;
+} finally {
+  await browser.close();
+}

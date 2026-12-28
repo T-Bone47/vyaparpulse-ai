@@ -9,3 +9,4 @@ scikit-learn
 jsonschema
 joblib
 pytest
+httpx

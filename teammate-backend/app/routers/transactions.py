@@ -1,4 +1,5 @@
 from collections import Counter, defaultdict
+from datetime import timedelta
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -8,6 +9,7 @@ from app import crud, schemas
 from app.config import DEFAULT_MERCHANT_ID, PENDING_ALERT_AFTER_MINUTES
 from app.database import get_db
 from app.matching import is_stale
+from app.models import as_utc, utcnow
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
 
@@ -33,7 +35,7 @@ def list_transactions(
 @router.get("/pending", response_model=List[schemas.TransactionOut])
 def list_pending_transactions(merchant_id: str = DEFAULT_MERCHANT_ID, db: Session = Depends(get_db)):
     """Currently pending (unpaid) transactions."""
-    return crud.get_transactions(db, merchant_id=merchant_id, status="PENDING")
+    return crud.get_transactions(db, merchant_id=merchant_id, status="PENDING", limit=None)
 
 
 @router.get("/pending/stale", response_model=List[schemas.TransactionOut])
@@ -42,7 +44,7 @@ def list_stale_pending_transactions(merchant_id: str = DEFAULT_MERCHANT_ID, db: 
     Pending transactions older than PENDING_ALERT_AFTER_MINUTES — use this to
     drive an "unpaid transaction" push notification on the Flutter app.
     """
-    pending = crud.get_transactions(db, merchant_id=merchant_id, status="PENDING")
+    pending = crud.get_transactions(db, merchant_id=merchant_id, status="PENDING", limit=None)
     return [t for t in pending if is_stale(t, PENDING_ALERT_AFTER_MINUTES)]
 
 
@@ -51,15 +53,14 @@ def todays_summary(merchant_id: str = DEFAULT_MERCHANT_ID, db: Session = Depends
     txns = crud.get_todays_transactions(db, merchant_id)
     paid = [t for t in txns if t.status == "PAID"]
     pending = [t for t in txns if t.status == "PENDING"]
-    from app.models import utcnow
     return schemas.TodaySummary(
         date=utcnow().date().isoformat(),
         merchant_id=merchant_id,
         total_transactions=len(txns),
         paid_count=len(paid),
         pending_count=len(pending),
-        total_paid_amount=sum(t.amount for t in paid),
-        total_pending_amount=sum(t.amount for t in pending),
+        total_paid_amount=round(sum(t.amount for t in paid), 2),
+        total_pending_amount=round(sum(t.amount for t in pending), 2),
     )
 
 
@@ -93,22 +94,23 @@ def get_insights(
     # Top product by total paid revenue
     product_revenue: Counter = Counter()
     for t in paid_txns:
-        product_revenue[t.item] += t.amount
+        if t.items:
+            for item in t.items:
+                product_revenue[item["name"]] += item["qty"] * item["unitPrice"]
+        else:
+            product_revenue[t.item] += t.amount
     top_product = product_revenue.most_common(1)[0][0] if product_revenue else None
 
     # Per-day revenue trend (last `days` days, ascending)
-    from datetime import timezone
-    from app.models import utcnow
     now = utcnow()
     daily: defaultdict = defaultdict(lambda: {"revenue": 0.0, "count": 0})
     for t in paid_txns:
-        day = t.created_at.astimezone(timezone.utc).date().isoformat()
+        day = as_utc(t.created_at).date().isoformat()
         daily[day]["revenue"] += t.amount
         daily[day]["count"] += 1
 
     daily_revenue = []
     for i in range(days - 1, -1, -1):
-        from datetime import timedelta
         d = (now - timedelta(days=i)).date().isoformat()
         daily_revenue.append(schemas.DailyRevenue(
             date=d,
@@ -130,8 +132,8 @@ def get_insights(
 
 
 @router.get("/{transaction_id}", response_model=schemas.TransactionOut)
-def get_transaction(transaction_id: str, db: Session = Depends(get_db)):
-    txn = crud.get_transaction(db, transaction_id)
+def get_transaction(transaction_id: str, merchant_id: str = DEFAULT_MERCHANT_ID, db: Session = Depends(get_db)):
+    txn = crud.get_transaction(db, transaction_id, merchant_id)
     if not txn:
         raise HTTPException(status_code=404, detail="Transaction not found")
     return txn
@@ -149,33 +151,35 @@ def get_intelligence(
     from pathlib import Path
     import pandas as pd
 
-    # 1. Fetch transactions and payments
-    txns = crud.get_transactions(db, merchant_id=merchant_id)
-    pays = crud.get_payments(db, merchant_id=merchant_id)
-    
-    ml2_txns = []
-    for t in txns:
+    # ML-2 requires naive ISO timestamps. Strip the zone only after UTC
+    # conversion and always include microseconds for a consistent pandas format.
+    def ml_time(value):
+        return as_utc(value).replace(tzinfo=None).isoformat(timespec="microseconds")
+
+    ml2_txns, ml2_pays = [], []
+    for t in crud.get_transactions(db, merchant_id=merchant_id, limit=None):
+        items = [
+            {"product": i["name"], "quantity": i["qty"], "unit_price": i["unitPrice"]}
+            for i in t.items
+        ]
         ml2_txns.append({
             "transaction_id": t.transaction_id,
             "merchant_id": t.merchant_id,
-            "customer": t.customer_name,
-            "items": [{"product": t.item, "quantity": t.quantity}],
-            "amount": float(t.amount),
-            "timestamp": t.created_at.isoformat(),
-            "confidence": 1.0
+            "items": items or [{"product": t.item, "quantity": t.quantity}],
+            "amount": t.amount,
+            "timestamp": ml_time(t.created_at),
         })
-        
-    ml2_pays = []
-    for p in pays:
-        if p.matched:
+        p = t.payment
+        if p and p.matched and p.merchant_id == merchant_id and t.status == "PAID":
             ml2_pays.append({
                 "payment_id": p.payment_id,
                 "merchant_id": p.merchant_id,
-                "transaction_id": p.transactions[0].transaction_id if p.transactions else None,
-                "amount": float(p.amount),
-                "timestamp": p.timestamp.isoformat()
+                "transaction_id": t.transaction_id,
+                "amount_paid": p.amount,
+                "status": "paid",
+                "timestamp": ml_time(p.timestamp),
             })
-            
+
     # Add ml2 path dynamically and invoke
     ml2_path = str(Path(__file__).resolve().parent.parent.parent.parent / "ml2")
     if ml2_path not in sys.path:
@@ -245,9 +249,6 @@ def get_intelligence(
     row = _most_recent_complete_row(features_df)
     if row is not None:
         try:
-            # Note: models are loaded from ml2/models/ which relies on CWD if not absolute.
-            # load_latest() uses MODELS_DIR = Path(__file__).parent.parent / "models"
-            # which is correctly absolute based on file.
             model = load_latest()
             prediction = predict_next_7_days(model, row)
             forecast.next_7_days_revenue = float(prediction)

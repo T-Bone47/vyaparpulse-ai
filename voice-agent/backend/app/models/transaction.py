@@ -28,8 +28,3 @@ class Transaction(BaseModel):
 class TextCommand(BaseModel):
     text: str
     confidence: float = 1.0
-
-class PaymentEvent(BaseModel):
-    direction: str
-    amount: float
-    timestamp: datetime

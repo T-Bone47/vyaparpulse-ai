@@ -15,3 +15,7 @@ frontend/android/app/build/
 *.pyc
 *.zip
 
+
+frontend/public/ocr/
+.env.local
+*.tsbuildinfo

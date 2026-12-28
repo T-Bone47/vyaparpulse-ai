@@ -40,7 +40,7 @@ def download(key: str) -> Path:
 
     name, _ = MODELS[key]
     target = MODELS_DIR / name
-    if target.exists():
+    if (target / "am" / "final.mdl").is_file():
         print(f"already there: {target}")
         return target
 

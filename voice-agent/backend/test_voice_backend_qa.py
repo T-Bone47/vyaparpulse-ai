@@ -1,11 +1,14 @@
 import os
 import sys
+import tempfile
 import unittest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 backend_dir = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, backend_dir)
+voice_data = tempfile.TemporaryDirectory()
+os.environ["DATA_DIR"] = voice_data.name
 from app.api import router as voice_router
 
 app = FastAPI()
@@ -49,6 +52,19 @@ class TestVoiceBackendQA(unittest.TestCase):
         d3 = res3.json()
         self.assertFalse(d3["accepted"])
         self.assertIsNone(d3["transaction"])
+
+    def test_pending_only_and_empty_delete(self):
+        result = self.client.post("/api/voice/text", json={"text": "two samosas"}).json()
+        txn = result["transaction"]
+        url = f"/api/transactions/{txn['id']}"
+        self.assertEqual(txn["status"], "PENDING")
+        self.assertEqual(self.client.patch(url + "/status", json={"status": "PAID"}).status_code, 410)
+        self.assertEqual(self.client.post("/api/payments/match", json={"amount": 50}).status_code, 410)
+        self.assertEqual(self.client.post("/api/transactions", json={**txn, "status": "PAID"}).status_code, 422)
+        response = self.client.delete(url)
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(response.content, b"")
+        self.assertEqual(self.client.delete(url).status_code, 404)
 
     def test_04_voice_agent_products(self):
         res = self.client.get("/api/products")

@@ -1,4 +1,3 @@
-import React from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { formatCompactRupees, formatRupees } from '../../utils/format';
 import type { ForecastPoint, TrendPoint } from '../../types';

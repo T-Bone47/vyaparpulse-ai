@@ -1,0 +1,196 @@
+package com.vyaparpulse.app;
+
+import android.content.Intent;
+import android.app.Activity;
+import android.speech.RecognizerIntent;
+import androidx.activity.result.ActivityResult;
+import com.getcapacitor.annotation.ActivityCallback;
+import java.util.ArrayList;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.Uri;
+import android.provider.Settings;
+import android.util.Base64;
+import androidx.core.content.IntentCompat;
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import com.google.android.gms.tasks.Tasks;
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.vision.text.TextRecognizer;
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
+import com.vyaparpulse.app.CreditParser.Credit;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicReference;
+
+@CapacitorPlugin(name = "Vigil")
+public final class VigilPlugin extends Plugin {
+    private static final int MAX_BYTES = 12 * 1024 * 1024;
+    private static final String READ_ERROR = "Could not read this image. Try a clear screenshot under 12 MB.";
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final AtomicReference<JSObject> pending = new AtomicReference<>();
+    private volatile int shareId;
+
+    @PluginMethod
+    public void dictate(PluginCall call) {
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
+            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
+        try {
+            startActivityForResult(call, intent, "onSpeech");
+        } catch (RuntimeException unavailable) {
+            call.reject("Speech input unavailable.");
+        }
+    }
+
+    @ActivityCallback
+    private void onSpeech(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        Intent data = result.getData();
+        ArrayList<String> words = data == null ? null : data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+        if (result.getResultCode() != Activity.RESULT_OK || words == null || words.isEmpty()) {
+            call.reject("No speech received.");
+            return;
+        }
+        call.resolve(new JSObject().put("text", words.get(0)));
+    }
+
+    @PluginMethod
+    public void getStatus(PluginCall call) {
+        boolean enabled = CreditListener.enabled(getContext());
+        if (!enabled) CreditListener.credits.clear();
+        call.resolve(new JSObject().put("enabled", enabled));
+    }
+
+    @PluginMethod
+    public void openSettings(PluginCall call) {
+        try {
+            getActivity().startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+            call.resolve();
+        } catch (RuntimeException unavailable) {
+            call.reject("Open Notification access in Android settings and select Vigil.");
+        }
+    }
+
+    @PluginMethod
+    public void getCredits(PluginCall call) {
+        JSArray result = new JSArray();
+        if (!CreditListener.enabled(getContext())) CreditListener.credits.clear();
+        else for (Credit c : CreditListener.credits.snapshot(System.currentTimeMillis())) {
+            result.put(new JSObject().put("reference", c.reference).put("paise", c.paise)
+                .put("time", c.time).put("source", c.source));
+        }
+        call.resolve(new JSObject().put("credits", result));
+    }
+
+    @PluginMethod
+    public void takeShare(PluginCall call) {
+        JSObject share = pending.getAndSet(null);
+        call.resolve(share == null ? new JSObject() : share);
+    }
+
+    // BridgeActivity forwards both the startup intent and subsequent singleTask intents here.
+    @Override
+    protected void handleOnNewIntent(Intent intent) {
+        if (!Intent.ACTION_SEND.equals(intent.getAction()) || intent.getType() == null
+            || !intent.getType().startsWith("image/")
+            || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+        int id = ++shareId;
+        pending.set(null);
+        getActivity().setIntent(new Intent(Intent.ACTION_MAIN));
+        Uri stream;
+        try {
+            stream = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri.class);
+            if (stream == null && intent.getClipData() != null && intent.getClipData().getItemCount() == 1)
+                stream = intent.getClipData().getItemAt(0).getUri();
+        } catch (RuntimeException malformed) {
+            stream = null;
+        }
+        Uri uri = stream;
+        worker.execute(() -> {
+            if (id != shareId) return;
+            JSObject result = new JSObject();
+            try {
+                result.put("text", readText(readShare(uri)));
+            } catch (Exception unreadable) {
+                result.put("error", READ_ERROR);
+            }
+            getActivity().runOnUiThread(() -> {
+                if (id != shareId) return;
+                pending.set(result);
+                notifyListeners("shareReady", new JSObject(), true);
+            });
+        });
+    }
+
+    private byte[] readShare(Uri uri) throws IOException {
+        if (uri == null || !"content".equals(uri.getScheme())
+            || (getContext().getPackageName() + ".fileprovider").equals(uri.getAuthority()))
+            throw new IOException();
+        try (InputStream input = getContext().getContentResolver().openInputStream(uri)) {
+            if (input == null) throw new IOException();
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            byte[] buffer = new byte[16384];
+            int count;
+            while ((count = input.read(buffer)) > 0) {
+                if (output.size() + count > MAX_BYTES) throw new IOException();
+                output.write(buffer, 0, count);
+            }
+            return output.toByteArray();
+        }
+    }
+
+    @PluginMethod
+    public void recognize(PluginCall call) {
+        String url = call.getString("dataUrl", "");
+        int separator = url.indexOf(',');
+        if (!url.startsWith("data:image/") || separator < 0
+            || !url.substring(0, separator).endsWith(";base64")
+            || url.length() - separator - 1 > MAX_BYTES * 4 / 3) {
+            call.reject(READ_ERROR);
+            return;
+        }
+        worker.execute(() -> {
+            try {
+                String text = readText(Base64.decode(url.substring(separator + 1), Base64.DEFAULT));
+                call.resolve(new JSObject().put("text", text));
+            } catch (Exception unreadable) {
+                call.reject(READ_ERROR);
+            }
+        });
+    }
+
+    private static String readText(byte[] bytes) throws Exception {
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
+        if (options.outWidth <= 0 || options.outHeight <= 0) throw new IOException();
+        options.inJustDecodeBounds = false;
+        options.inSampleSize = 1;
+        while (Math.max(options.outWidth, options.outHeight) / options.inSampleSize > 3072)
+            options.inSampleSize *= 2;
+        Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
+        if (bitmap == null) throw new IOException();
+        try (TextRecognizer reader = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)) {
+            return Tasks.await(reader.process(InputImage.fromBitmap(bitmap, 0))).getText();
+        } finally {
+            bitmap.recycle();
+        }
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        shareId++;
+        pending.set(null);
+        worker.shutdownNow();
+    }
+}

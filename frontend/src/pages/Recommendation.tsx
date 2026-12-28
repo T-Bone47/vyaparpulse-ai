@@ -1,10 +1,7 @@
-import React from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowLeft, AlertTriangle, TrendingUp, Package, ChevronRight, Info } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
-import { sakshamProducts, sakshamInventory, supplierPriceHistory, teaDailyHistory } from '../data/sakshamDemoData';
-import { DemandEngine, analyseProduct } from '../engine/economicEngine';
 import { formatRupees } from '../utils/format';
 
 import { WhatIfSimulator } from '../components/saksham/WhatIfSimulator';
@@ -12,39 +9,23 @@ import { WhatIfSimulator } from '../components/saksham/WhatIfSimulator';
 export function Recommendation() {
   const { productId } = useParams<{ productId: string }>();
   const navigate = useNavigate();
-  const { topRecommendation } = useApp();
+  const { sakshamAnalyses } = useApp();
+  const analysis = sakshamAnalyses.find(a => a.product.id === productId);
 
-  const analysis = React.useMemo(() => {
-    const product = sakshamProducts.find((p) => p.id === productId);
-    if (!product) return null;
-    const demandHistory = productId === 'tea'
-      ? DemandEngine.fromTeaHistory(teaDailyHistory)
-      : [];
-    const stockSnap = sakshamInventory.find((s) => s.productId === productId);
-    if (!stockSnap || demandHistory.length === 0) return null;
-    return analyseProduct(product, demandHistory, stockSnap.quantity, supplierPriceHistory);
-  }, [productId]);
-
-  const product = analysis?.product;
-  const rec = analysis?.recommendation ?? topRecommendation;
-  const demand = analysis?.demand;
-  const stockout = analysis?.stockout;
-  const margin = analysis?.margin;
-  const inventory = analysis?.inventory;
-
-  if (!rec || !demand || !stockout || !product || !inventory) {
+  if (!analysis?.stockKnown || !analysis.demand.avgDailyDemand || analysis.recommendation.priority === 'routine') {
     return (
       <div className="flex flex-col items-center justify-center h-full gap-4 p-8 text-center">
         <Package size={48} className="text-vp-ink-3" />
-        <p className="text-vp-ink-2 font-medium">No recommendation available for this product.</p>
+        <p className="text-vp-ink-2 font-medium">{analysis?.stockKnown && analysis.demand.avgDailyDemand ? 'No urgent reorder needed.' : 'Add matching sales and purchases to estimate an order.'}</p>
         <button onClick={() => navigate(-1)} className="text-vp-brand text-sm font-semibold">Go back</button>
       </div>
     );
   }
 
+  const { product, recommendation: rec, demand, stockout, inventory } = analysis;
   const riskColor =
     stockout.riskLevel === 'critical' ? 'var(--sk-alert)' :
-    stockout.riskLevel === 'high' ? '#d97706' : 'var(--vp-brand)';
+    stockout.riskLevel === 'high' ? 'var(--vp-gold-ink)' : 'var(--vp-brand)';
 
   return (
     <motion.div
@@ -90,9 +71,9 @@ export function Recommendation() {
               Recommended
             </p>
             <div className="mb-6">
-              <div className="flex items-end gap-2 mb-1">
-                <span className="text-white text-5xl font-black leading-none tracking-tight">BUY</span>
-                <span className="text-white text-5xl font-black leading-none">{rec.recommendedQuantity}</span>
+              <div className="flex flex-wrap items-end gap-2 mb-1">
+                <span className="text-white text-4xl font-black leading-none tracking-tight">BUY</span>
+                <span className="text-white text-4xl font-black leading-none">{rec.recommendedQuantity}</span>
                 <span className="text-white/90 text-2xl font-bold mb-1">{rec.unit}</span>
               </div>
               <h2 className="text-white text-xl font-bold tracking-tight mb-4">
@@ -104,7 +85,7 @@ export function Recommendation() {
                   {rec.supplierName}
                 </p>
                 <p className="text-white font-bold opacity-90">
-                  {formatRupees(rec.estimatedCost)} <span className="font-normal opacity-80 text-sm">estimated</span>
+                  {formatRupees(rec.estimatedCost, { decimals: !Number.isInteger(rec.estimatedCost) })} <span className="font-normal opacity-80 text-sm">estimated</span>
                 </p>
               </div>
             </div>
@@ -113,7 +94,7 @@ export function Recommendation() {
           <div className="bg-black/15 p-4 flex items-center justify-between">
              <div className="flex items-center gap-2 text-white/90 font-medium text-sm">
                 <AlertTriangle size={16} />
-                <span>Covers next {rec.daysOfStockProvided} days</span>
+                <span>Adds about {rec.daysOfStockProvided} days</span>
              </div>
           </div>
         </motion.div>
@@ -133,7 +114,7 @@ export function Recommendation() {
               </div>
               <div>
                 <p className="text-lg font-bold text-vp-ink leading-tight mb-2">
-                  {stockout.isUrgent ? `Stock may run out in ~${(stockout.currentStock / demand.avgDailyDemand).toFixed(1)} days.` : `Stock is running low.`}
+                  {stockout.currentStock ? `Stock may run out in ~${stockout.daysUntilStockout.toFixed(1)} days.` : 'Out of stock'}
                 </p>
                 <div className="flex gap-6 mt-3">
                    <div>
@@ -141,9 +122,9 @@ export function Recommendation() {
                       <p className="font-bold text-vp-ink">{stockout.currentStock} {rec.unit}</p>
                    </div>
                    <div>
-                      <p className="text-xs text-vp-ink-3 font-semibold mb-0.5">Velocity</p>
+                      <p className="text-xs text-vp-ink-3 font-semibold mb-0.5">Daily sales</p>
                       <p className="font-bold text-vp-ink flex items-center gap-1">
-                         {demand.avgDailyDemand.toFixed(1)} {rec.unit}/day
+                         {demand.avgDailyDemand} {rec.unit}/day
                          {demand.demandTrendPercent > 0 && <TrendingUp size={12} className="text-[var(--sk-demand-up)]" />}
                       </p>
                    </div>
@@ -152,8 +133,11 @@ export function Recommendation() {
            </div>
         </motion.section>
 
-        {/* WHAT-IF SIMULATOR */}
-        <WhatIfSimulator 
+        <p className="text-sm text-vp-ink-2">
+          Based on {demand.period} day{demand.period === 1 ? '' : 's'} of sales and a {product.safetyStockDays}-day buffer.
+          {demand.dataConfidence === 'low' && ' Limited history. Check quantities before ordering.'}
+        </p>
+        <WhatIfSimulator key={product.id}
           product={product}
           inventory={inventory}
           demand={demand}
@@ -162,7 +146,7 @@ export function Recommendation() {
 
         {/* WHY BUTTON */}
         <motion.button
-          onClick={() => navigate(`/why/${productId ?? 'tea'}`)}
+          onClick={() => navigate(`/why/${product.id}`)}
           className="w-full flex items-center justify-between px-5 py-4 rounded-2xl border font-bold text-base active:scale-[0.98] transition-transform bg-vp-surface border-vp-line/50"
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}

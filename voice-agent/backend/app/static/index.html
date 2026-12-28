@@ -338,19 +338,8 @@ function paintList(txns) {
       <div class="amt">${rupees(t.amount)}</div>
       <div>
         <span class="tag ${t.status}${overdue ? " overdue" : ""}">${overdue ? "overdue" : t.status}</span>
-        ${t.status === "PENDING" ? `<button class="settle" data-id="${t.id}">Mark paid</button>` : ""}
       </div></li>`;
   }).join("");
-
-  list.querySelectorAll(".settle").forEach((btn) => {
-    btn.onclick = async () => {
-      await fetch(`/api/transactions/${btn.dataset.id}/status`, {
-        method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "PAID" }),
-      });
-      refresh();
-    };
-  });
 }
 
 fetch("/api/status").then((r) => r.json()).then((s) => { setStatus(s.agent); paintTotals(s.summary); });

@@ -1,5 +1,5 @@
 ﻿"""
-SAKSHAM E2E QA Test Script
+Vigil E2E QA Test Script
 ===========================
 Covers: Backend API, Voice Agent, Extractor, Duplicate Protection, 
 Payments, Seed Idempotency, Edge Cases.
@@ -7,9 +7,14 @@ Payments, Seed Idempotency, Edge Cases.
 import urllib.request
 import json
 import sys
+import os
+from datetime import datetime, timezone
+from hashlib import sha256
+from uuid import uuid4
 
-BASE_8000 = "http://127.0.0.1:8000"
-BASE_8203 = "http://127.0.0.1:8203"
+BASE_8000 = os.environ.get("VIGIL_LEDGER_URL", "http://127.0.0.1:8000")
+BASE_8203 = os.environ.get("VIGIL_VOICE_URL", "http://127.0.0.1:8203")
+MERCHANT = "qa_" + uuid4().hex
 
 passed = 0
 failed = 0
@@ -18,12 +23,12 @@ results = []
 
 def req(method, url, body=None, expect_status=None):
     """Low-level HTTP helper."""
-    data = json.dumps(body).encode() if body else None
+    data = json.dumps(body).encode() if body is not None else None
     r = urllib.request.Request(url, data=data, method=method)
     if data:
         r.add_header("Content-Type", "application/json")
     try:
-        resp = urllib.request.urlopen(r)
+        resp = urllib.request.urlopen(r, timeout=60)
         return resp.status, json.loads(resp.read().decode())
     except urllib.error.HTTPError as e:
         body_text = e.read().decode() if e.fp else ""
@@ -55,7 +60,7 @@ def section(title):
 # ============================================================
 section("1. TEAMMATE-BACKEND :8000")
 
-code, body = req("GET", f"{BASE_8000}/transactions")
+code, body = req("GET", f"{BASE_8000}/transactions?merchant_id={MERCHANT}")
 test("GET /transactions returns 200", code == 200, f"status={code}")
 test("Transactions is a list", isinstance(body, list), f"type={type(body).__name__}")
 initial_txn_count = len(body) if isinstance(body, list) else 0
@@ -73,7 +78,7 @@ test("GET /transactions/insights returns 200", code == 200)
 code, body = req("GET", f"{BASE_8000}/payments")
 test("GET /payments returns 200", code == 200)
 
-code, body = req("GET", f"{BASE_8000}/saksham/products")
+code, body = req("GET", f"{BASE_8000}/saksham/products?merchant_id={MERCHANT}")
 test("GET /saksham/products returns 200", code == 200)
 
 code, body = req("GET", f"{BASE_8000}/saksham/inventory")
@@ -183,7 +188,7 @@ section("5. TRANSACTION CREATE + DUPLICATE PROTECTION (Backend :8000)")
 
 # Create a valid transaction
 txn_payload = {
-    "merchant_id": "merchant_1",
+    "merchant_id": MERCHANT,
     "item": "TestItem_QA",
     "quantity": 1,
     "amount": 999.0,
@@ -195,12 +200,12 @@ created_id = body.get("transaction_id", "")
 test("Transaction has ID", len(created_id) > 0, f"id={created_id}")
 
 # Read it back
-code2, body2 = req("GET", f"{BASE_8000}/transactions/{created_id}")
+code2, body2 = req("GET", f"{BASE_8000}/transactions/{created_id}?merchant_id={MERCHANT}")
 test("GET created transaction -> 200", code2 == 200)
 test("Read-back matches amount", body2.get("amount") == 999.0)
 
 # Count after create
-code, all_txns = req("GET", f"{BASE_8000}/transactions")
+code, all_txns = req("GET", f"{BASE_8000}/transactions?merchant_id={MERCHANT}")
 new_count = len(all_txns) if isinstance(all_txns, list) else 0
 test(f"Count after create: {new_count} (was {initial_txn_count})", new_count == initial_txn_count + 1)
 
@@ -215,42 +220,52 @@ test("Second transaction has DIFFERENT ID", second_id != created_id, f"id1={crea
 # ============================================================
 section("6. PAYMENT DUPLICATE PROTECTION")
 
-pay_payload = {
-    "type": "CREDIT",
-    "amount": 999.0,
-    "reference": "QA-DUP-TEST-001"
-}
-code, body = req("POST", f"{BASE_8000}/payments", pay_payload)
-test("First payment POST -> 200", code == 200, f"msg={body.get('message','')}")
-first_pay_id = body.get("payment", {}).get("payment_id", "")
+def confirmation(txn_id, amount, kind="alert"):
+    return {
+        "merchant_id": MERCHANT,
+        "transaction_id": txn_id,
+        "amount": amount,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "kind": kind,
+        "evidence_id": sha256(uuid4().bytes).hexdigest(),
+    }
 
-# Submit exact same reference again
-code2, body2 = req("POST", f"{BASE_8000}/payments", pay_payload)
-test("Duplicate payment POST -> 200 (dedupe)", code2 == 200)
-test("Duplicate returns same payment ID", body2.get("payment", {}).get("payment_id") == first_pay_id,
-     f"got={body2.get('payment',{}).get('payment_id')}")
-test("Duplicate message says 'duplicate ignored'", "duplicate" in body2.get("message", "").lower(),
-     f"msg={body2.get('message','')}")
+
+settle_url = f"{BASE_8000}/payments/settle"
+pay_payload = confirmation(created_id, 999)
+code, body = req("POST", settle_url, pay_payload)
+test("First confirmation -> 200", code == 200)
+first_pay_id = body.get("payment", {}).get("payment_id", "")
+test("Payment ID present", bool(first_pay_id))
+test("Correct same-amount bill confirmed", body.get("matched_transaction", {}).get("transaction_id") == created_id)
+code2, body2 = req("POST", settle_url, pay_payload)
+test("Duplicate confirmation -> 200", code2 == 200)
+test("Duplicate returns same payment ID", body2.get("payment", {}).get("payment_id") == first_pay_id)
+test("Duplicate reported", "duplicate" in body2.get("message", "").lower())
+code, _ = req("POST", settle_url, {**pay_payload, "transaction_id": second_id})
+test("Reused evidence rejected", code == 409)
+code, other = req("GET", f"{BASE_8000}/transactions/{second_id}?merchant_id={MERCHANT}")
+test("Other same-amount bill remains pending", other.get("status") == "PENDING")
 
 # ============================================================
 # 7. SEED IDEMPOTENCY
 # ============================================================
 section("7. SEED IDEMPOTENCY")
 
-code, body = req("POST", f"{BASE_8000}/saksham/seed")
+code, body = req("POST", f"{BASE_8000}/saksham/seed?merchant_id={MERCHANT}")
 test("First seed call -> 200", code == 200)
 first_created = body.get("created_products", -1)
 
 # Count products
-code, products = req("GET", f"{BASE_8000}/saksham/products")
+code, products = req("GET", f"{BASE_8000}/saksham/products?merchant_id={MERCHANT}")
 product_count_after_first = len(products) if isinstance(products, list) else 0
 
 # Seed again
-code, body2 = req("POST", f"{BASE_8000}/saksham/seed")
+code, body2 = req("POST", f"{BASE_8000}/saksham/seed?merchant_id={MERCHANT}")
 test("Second seed call -> 200", code == 200)
 second_created = body2.get("created_products", -1)
 
-code, products2 = req("GET", f"{BASE_8000}/saksham/products")
+code, products2 = req("GET", f"{BASE_8000}/saksham/products?merchant_id={MERCHANT}")
 product_count_after_second = len(products2) if isinstance(products2, list) else 0
 test(
     "Seed is idempotent (no product duplication)",
@@ -265,7 +280,7 @@ section("8. PAYMENT MATCHING")
 
 # Create a PENDING transaction to match against
 match_payload = {
-    "merchant_id": "merchant_1",
+    "merchant_id": MERCHANT,
     "item": "MatchTest",
     "quantity": 1,
     "amount": 777.0,
@@ -275,57 +290,30 @@ code, txn = req("POST", f"{BASE_8000}/transactions", match_payload)
 test("Create pending transaction for matching -> 200/201", code in (200, 201))
 match_txn_id = txn.get("transaction_id", "")
 
-# Submit a CREDIT payment for exact amount
-pay_match = {
-    "type": "CREDIT",
-    "amount": 777.0,
-    "reference": f"MATCH-{match_txn_id[:8]}"
-}
-code, result = req("POST", f"{BASE_8000}/payments", pay_match)
-test("Payment POST for matching amount -> 200", code == 200)
-matched_txn = result.get("matched_transaction")
-test("Payment auto-matched a transaction", matched_txn is not None, f"matched={matched_txn is not None}")
-if matched_txn:
-    test("Matched transaction status -> PAID", matched_txn.get("status") == "PAID")
-
-# Submit wrong amount — should NOT match remaining pending
-pay_wrong = {
-    "type": "CREDIT",
-    "amount": 0.01,
-    "reference": "NOMATCH-001"
-}
-code, result2 = req("POST", f"{BASE_8000}/payments", pay_wrong)
-test("Wrong amount payment -> no match", result2.get("matched_transaction") is None)
-
-# DEBIT should not match
-pay_debit = {
-    "type": "DEBIT",
-    "amount": 777.0,
-    "reference": "DEBIT-001"
-}
-code, result3 = req("POST", f"{BASE_8000}/payments", pay_debit)
-# DEBIT payments are stored but not matched
-
-# Already-paid transaction should not re-match
-pay_again = {
-    "type": "CREDIT",
-    "amount": 777.0,
-    "reference": f"REMATCH-{match_txn_id[:8]}"
-}
-code, result4 = req("POST", f"{BASE_8000}/payments", pay_again)
-test("Already-paid transaction not re-matched", result4.get("matched_transaction") is None or result4.get("matched_transaction", {}).get("transaction_id") != match_txn_id)
+for direction in ("CREDIT", "DEBIT"):
+    code, _ = req("POST", f"{BASE_8000}/payments", {"type": direction, "amount": 777})
+    test(f"Legacy {direction} cannot settle by amount", code == 410)
+code, _ = req("POST", settle_url, confirmation(match_txn_id, 0.01))
+test("Wrong amount rejected", code == 409)
+code, result = req("POST", settle_url, confirmation(match_txn_id, 777, "manual"))
+test("Manual confirmation on selected bill", code == 200)
+test("Selected bill marked paid", result.get("matched_transaction", {}).get("status") == "PAID")
+code, _ = req("POST", settle_url, confirmation(match_txn_id, 777))
+test("Already paid bill cannot be settled again", code == 409)
+code, _ = req("POST", f"{BASE_8203}/api/payments/match", {"direction": "CREDIT", "amount": 777})
+test("Voice service cannot match by amount", code == 410)
 
 # ============================================================
 # 9. RAW PAYMENT MESSAGE PARSING
 # ============================================================
-section("9. RAW PAYMENT PARSING")
+section("9. RAW PAYMENT SUBMISSION RETIRED")
 
 raw_pay = {
     "message": "₹500 received from Raju via UPI ref 123456789",
     "sender": "ICICI-UPI"
 }
 code, body = req("POST", f"{BASE_8000}/payments/raw", raw_pay)
-test("POST /payments/raw -> 200", code == 200)
+test("POST /payments/raw -> 410", code == 410)
 
 # Garbage message
 raw_garbage = {
@@ -333,7 +321,7 @@ raw_garbage = {
     "sender": "BANK"
 }
 code, body2 = req("POST", f"{BASE_8000}/payments/raw", raw_garbage)
-test("Garbage SMS -> 200 (handled gracefully)", code == 200)
+test("Unrelated SMS rejected", code == 410)
 test("Garbage SMS -> not matched", body2.get("matched_transaction") is None)
 
 # ============================================================

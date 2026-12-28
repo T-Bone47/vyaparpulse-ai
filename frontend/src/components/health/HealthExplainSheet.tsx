@@ -1,4 +1,3 @@
-import React from 'react';
 import { AlertTriangle, Check } from 'lucide-react';
 import { BottomSheet } from '../ui/BottomSheet';
 import { ExplainBlock } from '../ui/ExplainBlock';

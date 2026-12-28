@@ -13,8 +13,8 @@ DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./merchant.db")
 
 # --- Matching ----------------------------------------------------------------
 # How close (in seconds) a payment's timestamp must be to a transaction's
-# created_at for it to be considered a match. 5 minutes each side by default.
-MATCH_TIME_WINDOW_SECONDS = int(os.getenv("MATCH_TIME_WINDOW_SECONDS", 5 * 60))
+# created_at for it to be considered a match. 15 minutes each side by default.
+MATCH_TIME_WINDOW_SECONDS = int(os.getenv("MATCH_TIME_WINDOW_SECONDS", 15 * 60))
 
 # After this many minutes with no matching payment, a transaction is
 # considered "stale" and worth notifying the merchant about.

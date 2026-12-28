@@ -1,0 +1,139 @@
+@font-face {
+  font-family: Geist;
+  src: url('@fontsource-variable/geist/files/geist-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+:root {
+  --vp-bg: #faf9f6;
+  --vp-surface-2: #eeece7;
+  --vp-line: #e4e1da;
+  --vp-line-strong: #c2beb7;
+  --vp-ink: #191919;
+  --vp-ink-2: #53524f;
+  --vp-ink-3: #67645f;
+  --vp-brand: #bd3624;
+  --vp-brand-strong: #952717;
+  --vp-brand-soft: #ffede7;
+  --vp-brand-line: #efc2b6;
+  --vp-brand-mid: #d65b46;
+  --vp-brand-light: #f1c3b9;
+  --vp-insight: var(--vp-brand);
+  --vp-insight-soft: var(--vp-brand-soft);
+  --vp-insight-line: var(--vp-brand-line);
+  --vp-forecast: var(--vp-brand);
+  --vp-forecast-soft: var(--vp-brand-soft);
+  --vp-forecast-line: var(--vp-brand-line);
+  --sk-memory: var(--vp-brand);
+  --sk-memory-soft: var(--vp-brand-soft);
+  --sk-memory-line: var(--vp-brand-line);
+  --sk-scan: var(--vp-brand);
+  --sk-scan-soft: var(--vp-brand-soft);
+  --sk-scan-line: var(--vp-brand-line);
+}
+body {
+  font-family: Geist, system-ui, sans-serif;
+  background: var(--vp-surface-2);
+  font-variant-numeric: tabular-nums;
+}
+:focus-visible {
+  outline: 2px solid var(--vp-brand);
+  outline-offset: 2px;
+}
+.v-logo {
+  font-size: 40px;
+  font-weight: 850;
+  letter-spacing: -0.065em;
+  line-height: 1.2;
+}
+.v-logo span,
+.v-link {
+  color: var(--vp-brand);
+}
+.v-link {
+  font-size: 14px;
+  font-weight: 650;
+  padding-block: 8px;
+}
+.v-panel,
+.v-secondary,
+.v-field {
+  border: 1px solid var(--vp-line);
+  border-radius: 14px;
+  background: var(--vp-surface);
+}
+.v-panel {
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+.v-secondary,
+.v-field {
+  min-height: 46px;
+  padding: 11px 12px;
+  border-color: var(--vp-line-strong);
+  color: var(--vp-ink);
+}
+.v-secondary {
+  font-size: 14px;
+  font-weight: 600;
+}
+.v-field {
+  display: block;
+  margin-top: 6px;
+  width: 100%;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 500;
+}
+.v-label {
+  display: block;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.v-eyebrow {
+  font-weight: 600;
+  color: var(--vp-ink-2);
+  font-size: 14px;
+}
+.v-nav {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  border-top: 1px solid var(--vp-line);
+  background: white;
+  padding: 8px 4px calc(8px + env(safe-area-inset-bottom));
+}
+.v-nav a {
+  min-height: 50px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--vp-ink-2);
+}
+.v-nav a.active {
+  color: var(--vp-brand);
+}
+.v-nav a.active svg {
+  stroke-width: 2.5;
+}
+@media (max-width: 380px) {
+  .v-nav a {
+    font-size: 11px;
+  }
+  .v-primary-actions {
+    grid-template-columns: 1fr;
+  }
+  .v-logo {
+    font-size: 36px;
+  }
+}
+@media (min-width: 600px) {
+  .v-shell {
+    border-inline: 1px solid var(--vp-line);
+    box-shadow: 0 8px 50px #19191908;
+  }
+}

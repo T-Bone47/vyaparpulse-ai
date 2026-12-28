@@ -1,4 +1,3 @@
-import React from 'react';
 import { motion } from 'framer-motion';
 import { ArrowRight, Minus, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
 import { Surface } from '../ui/Surface';
@@ -60,20 +59,7 @@ export function BusinessHealthCard({ onExplain, compact = false }: BusinessHealt
               {health.band}
             </span>
           </div>
-          <p
-            className={`mt-1.5 inline-flex items-center gap-1 text-vp-small font-semibold ${
-            health.delta >= 0 ? 'text-vp-paid' : 'text-vp-pending'}`
-            }>
-            
-            {health.delta >= 0 ?
-            <TrendingUp size={14} strokeWidth={2.6} aria-hidden="true" /> :
-
-            <TrendingDown size={14} strokeWidth={2.6} aria-hidden="true" />
-            }
-            {healthJustChanged ?
-            'Updated just now' :
-            `${health.delta >= 0 ? '+' : ''}${health.delta} vs last week`}
-          </p>
+          <p className="mt-1 text-vp-small text-vp-ink-2">{healthJustChanged?'Updated after collection':'Based on the last seven days'}</p>
         </div>
         <ScoreDial score={health.score} />
       </div>

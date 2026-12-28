@@ -1,7 +1,7 @@
 # Offline Voice Agent — Backend
 
-Speech in, structured `PENDING` transactions out. Fully offline: the speech
-model is a folder on disk, nothing leaves the device.
+The phone sends audio to the voice server. Vosk runs on that machine and
+returns structured pending drafts. The server saves drafts in its data folder.
 
 ```
 "Merc, two samosas for fifty rupees"
@@ -25,7 +25,7 @@ python scripts/download_model.py   # ~40 MB, one time, needs internet
 python run.py
 ```
 
-Open **http://127.0.0.1:8000** for the merchant console, or `/docs` for the API.
+Open **http://127.0.0.1:8203** for the merchant console, or `/docs` for the API.
 
 ## Three ways to add a sale
 
@@ -112,26 +112,16 @@ whatever the model mishears into `aliases` — that's what fixes accuracy fastes
 | `POST` | `/api/voice/text` | `{"text": "..."}` — same pipeline, typed |
 | `GET` | `/api/transactions` | `?date=YYYY-MM-DD\|all&status=PENDING` |
 | `POST` | `/api/transactions` | ingest one built elsewhere (Flutter sync) |
-| `PATCH` | `/api/transactions/{id}/status` | `{"status": "PAID"}` |
 | `DELETE` | `/api/transactions/{id}` | remove a mistake |
 | `GET` | `/api/summary` | day totals: count, total, paid, pending, overdue |
-| `POST` | `/api/payments/match` | payment module hand-off, flips PENDING → PAID |
 | `GET`/`PUT` | `/api/products` | the merchant's catalog |
 | `WS` | `/ws` | live events: `partial`, `wake`, `listening`, `transaction`, `status` |
 
-### The contract with the payment-matching module
+## Payment confirmations
 
-The voice agent never decides whether a customer paid. It only writes
-`PENDING`. The other module posts what it read from the SMS/UPI notification:
-
-```json
-POST /api/payments/match
-{ "amount": 50, "timestamp": "2026-08-29T10:18:00Z", "direction": "CREDIT" }
-```
-
-The oldest pending transaction with that amount inside the window (default 10
-minutes) flips to `PAID`. Anything still pending after `PENDING_ALERT_MIN`
-shows up in `GET /api/summary` as `overdue_ids` — that's the notification hook.
+Voice captures are pending drafts. Confirm a specific bill in Vigil and sync
+its outcome to the ledger via POST /payments/settle on port 8000. Payment
+alerts stay on the device. The voice service cannot settle a bill.
 
 ### Transaction JSON
 

@@ -10,7 +10,6 @@ import {
   StockoutPredictor,
   ReorderEngine,
   MarginEngine,
-  WorkingCapitalEngine,
   analyseProduct,
   ScenarioEngine,
   buildEconomicMemory,
@@ -55,15 +54,15 @@ assert(!isNaN(emptyDemand.forecastNextDayDemand), 'Empty history forecast is a v
 assert(emptyDemand.dataConfidence === 'low', 'Empty history marked low confidence');
 
 // Single day
-const singleDayDemand = DemandEngine.calculate([{ date: '2026-09-07', quantity: 2.5, daysAgo: 0 }], sampleProduct);
+const singleDayDemand = DemandEngine.calculate([{ date: '2026-09-07', quantity: 2.5, revenue: 0 }], sampleProduct);
 assert(singleDayDemand.avgDailyDemand === 2.5, 'Single day demand matches input');
 assert(!isNaN(singleDayDemand.demandTrendPercent), 'Single day trend is not NaN');
 
 // Zero sales across all days
 const zeroHistory = Array.from({ length: 14 }, (_, i) => ({
-  date: `2026-08-${20 + i}`,
+  date: `2026-08-${10 + i}`,
   quantity: 0,
-  daysAgo: 14 - i,
+  revenue: 0,
 }));
 const zeroDemand = DemandEngine.calculate(zeroHistory, sampleProduct);
 assert(zeroDemand.avgDailyDemand === 0, 'Zero sales history yields 0 avgDailyDemand');
@@ -71,8 +70,8 @@ assert(zeroDemand.demandVelocity === 'stable', 'Zero sales velocity is stable');
 
 // Spike demand
 const spikeHistory = [
-  ...Array.from({ length: 7 }, (_, i) => ({ date: `2026-08-${10 + i}`, quantity: 1, daysAgo: 14 - i })),
-  ...Array.from({ length: 7 }, (_, i) => ({ date: `2026-08-${17 + i}`, quantity: 10, daysAgo: 7 - i })),
+  ...Array.from({ length: 7 }, (_, i) => ({ date: `2026-08-${10 + i}`, quantity: 1, revenue: 0 })),
+  ...Array.from({ length: 7 }, (_, i) => ({ date: `2026-08-${17 + i}`, quantity: 10, revenue: 0 })),
 ];
 const spikeDemand = DemandEngine.calculate(spikeHistory, sampleProduct);
 assert(spikeDemand.demandVelocity === 'rising', 'Spike demand correctly identified as rising');
@@ -80,9 +79,9 @@ assert(spikeDemand.demandTrendPercent > 0, 'Trend percent is positive');
 
 // Unordered / duplicate dates
 const unorderedHistory = [
-  { date: '2026-09-05', quantity: 2, daysAgo: 2 },
-  { date: '2026-09-01', quantity: 1, daysAgo: 6 },
-  { date: '2026-09-03', quantity: 3, daysAgo: 4 },
+  { date: '2026-09-05', quantity: 2, revenue: 0 },
+  { date: '2026-09-01', quantity: 1, revenue: 0 },
+  { date: '2026-09-03', quantity: 3, revenue: 0 },
 ];
 const unorderedDemand = DemandEngine.calculate(unorderedHistory, sampleProduct);
 assert(!isNaN(unorderedDemand.avgDailyDemand), 'Unordered history calculates cleanly');
@@ -135,13 +134,13 @@ assert(freeReorder.estimatedCost === 0, 'Zero purchase price estimatedCost is 0'
 section('MarginEngine — Edge Cases');
 
 // Selling below cost
-const lossProduct = { ...sampleProduct, selling_price: 50, purchase_price_new: 100, sellingPrice: 50, purchasePriceNew: 100, marginNew: undefined };
+const lossProduct = { ...sampleProduct, sellingPrice: 50, purchasePriceNew: 100 };
 const lossMargin = MarginEngine.calculate(lossProduct, []);
 assert(lossMargin.currentMarginPercent < 0, 'Selling below cost gives negative margin percentage');
 assert(!isNaN(lossMargin.currentMarginPercent), 'Negative margin is not NaN');
 
 // Selling equal to cost
-const zeroMarginProduct = { ...sampleProduct, selling_price: 100, purchase_price_new: 100, sellingPrice: 100, purchasePriceNew: 100, marginNew: undefined };
+const zeroMarginProduct = { ...sampleProduct, sellingPrice: 100, purchasePriceNew: 100 };
 const zeroMargin = MarginEngine.calculate(zeroMarginProduct, []);
 assert(zeroMargin.currentMarginPercent === 0, 'Selling at cost gives 0% margin');
 
@@ -185,8 +184,8 @@ const analyses = sakshamProducts.map((p) => {
   return analyseProduct(p, history, stock, supplierPriceHistory);
 });
 
-const memory1 = buildEconomicMemory(analyses, supplierPriceHistory, economicChangeSummary.paymentCollectionChange);
-const memory2 = buildEconomicMemory(analyses, supplierPriceHistory, economicChangeSummary.paymentCollectionChange);
+const memory1 = buildEconomicMemory(analyses, economicChangeSummary.revenueGrowthPercent, economicChangeSummary.paymentCollectionChange);
+const memory2 = buildEconomicMemory(analyses, economicChangeSummary.revenueGrowthPercent, economicChangeSummary.paymentCollectionChange);
 
 assert(memory1.length > 0, 'Economic memory entries generated');
 assert(memory1.length === memory2.length, 'Repeated execution produces identical entry count');
@@ -203,8 +202,7 @@ const unknownProdAnswer = LocalReasoner.answer(unknownProdIntent, analyses, memo
 assert(
   unknownProdAnswer.headline.toLowerCase().includes('not tracked') ||
   unknownProdAnswer.headline.toLowerCase().includes('could not find') ||
-  unknownProdAnswer.headline.toLowerCase().includes('not') ||
-  unknownProdAnswer.confidence < 0.8,
+  unknownProdAnswer.headline.toLowerCase().includes('not'),
   'Unknown product query returns honest limitation, does not fabricate stock or prices'
 );
 

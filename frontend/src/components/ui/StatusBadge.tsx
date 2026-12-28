@@ -1,4 +1,3 @@
-import React from 'react';
 import { AlertTriangle, CheckCircle2, Clock, HelpCircle, PieChart, XCircle } from 'lucide-react';
 import type { PaymentStatus } from '../../types';
 

@@ -1,4 +1,3 @@
-import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ShieldCheck, Store } from 'lucide-react';
 import { store } from '../../data/mockData';

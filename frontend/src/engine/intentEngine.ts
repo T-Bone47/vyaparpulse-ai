@@ -42,6 +42,7 @@ const INTENT_PATTERNS: IntentPattern[] = [
     kind: 'fastest_selling',
     patterns: [
       /fastest\s+selling/i,
+      /sells?\s+fastest/i,
       /selling\s+fastest/i,        // "Which product is selling fastest?"
       /best\s+selling/i,
       /most\s+popular/i,
@@ -76,6 +77,7 @@ const INTENT_PATTERNS: IntentPattern[] = [
       /margin\s+(gir|kum)\s+kyu/i,  // Hindi: "margin fell why"
       /profit\s+(kam|gira)/i,        // Hindi: "profit less/fell"
       /margin.*fall/i,
+      /\bmargin\b/i,
       /profit.*down/i,
     ],
     confidence: 0.85,
@@ -99,7 +101,7 @@ const INTENT_PATTERNS: IntentPattern[] = [
       /how\s+much\s+money/i,
       /kitne\s+(paise|rupee|rupaye)/i, // Hindi: "how much money"
       /working\s+capital/i,
-      /how\s+much.*stock/i,
+      /how\s+much.*stock.*(?:cost|buy|need)/i,
       /kitna\s+lagega/i,             // Hindi: "how much will it cost"
       /cash\s+(needed|required|chahiye)/i,
       /stock.*kitne\s+ka/i,          // Hindi: "stock how much worth"
@@ -123,6 +125,9 @@ const INTENT_PATTERNS: IntentPattern[] = [
     kind: 'stockout_risk',
     patterns: [
       /stockout/i,
+      /how much.*stock/i,
+      /stock (?:is )?(?:left|available)/i,
+      /stock of/i,
       /kab.*khatam/i,                // Hindi: "when finish"
       /when.*run.*out/i,
       /kitne\s+din.*stock/i,         // Hindi: "how many days stock"
@@ -136,6 +141,7 @@ const INTENT_PATTERNS: IntentPattern[] = [
     patterns: [
       /today.*revenue/i,
       /today.*sales/i,
+      /(?:revenue|sales|sell|sold).*today/i,
       /aaj.*kitna/i,                 // Hindi: "today how much"
       /aaj.*bikri/i,                 // Hindi: "today sales"
     ],

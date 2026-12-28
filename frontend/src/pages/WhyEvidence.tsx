@@ -2,8 +2,8 @@ import React from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowLeft, CheckCircle2, ShoppingCart, BarChart2, Package, FileText } from 'lucide-react';
-import { sakshamProducts, sakshamInventory, supplierPriceHistory, teaDailyHistory, sakshamSupplierInvoices } from '../data/sakshamDemoData';
-import { DemandEngine, InventoryEngine, StockoutPredictor, ReorderEngine, MarginEngine } from '../engine/economicEngine';
+import { useApp } from '../contexts/AppContext';
+import { productKey } from '../engine/liveEconomics';
 
 import { EvidenceDecisionChain } from '../components/saksham/EvidenceDecisionChain';
 
@@ -17,34 +17,13 @@ import { EvidenceDecisionChain } from '../components/saksham/EvidenceDecisionCha
  * Route: /why/:productId
  */
 export function WhyEvidence() {
-  const { productId = 'tea' } = useParams<{ productId: string }>();
+  const { productId } = useParams<{ productId: string }>();
   const navigate = useNavigate();
 
-  const evidence = React.useMemo(() => {
-    const product = sakshamProducts.find((p) => p.id === productId);
-    if (!product) return null;
+  const { sakshamAnalyses, mode } = useApp();
+  const evidence = sakshamAnalyses.find(a => a.product.id === productId);
 
-    const demandHistory = productId === 'tea'
-      ? DemandEngine.fromTeaHistory(teaDailyHistory)
-      : [];
-    const demand = DemandEngine.calculate(demandHistory, product);
-    const stockSnap = sakshamInventory.find((s) => s.productId === productId);
-    if (!stockSnap) return null;
-
-    const inventory = InventoryEngine.calculate(stockSnap.quantity, product, demand);
-    const stockout = StockoutPredictor.predict(inventory, demand, product);
-    const recommendation = ReorderEngine.calculate(stockout, demand, product, stockSnap.quantity);
-    const margin = MarginEngine.calculate(product, supplierPriceHistory);
-
-    // Relevant invoices
-    const invoices = sakshamSupplierInvoices.filter((inv) =>
-      inv.lines.some((l) => l.productId === productId)
-    );
-
-    return { product, demand, inventory, stockout, recommendation, margin, invoices };
-  }, [productId]);
-
-  if (!evidence) {
+  if (!evidence?.stockKnown || !evidence.demand.avgDailyDemand) {
     return (
       <div className="flex flex-col items-center justify-center h-full gap-4 p-8 text-center">
         <Package size={48} className="text-vp-ink-3" />
@@ -96,14 +75,14 @@ export function WhyEvidence() {
       {/* Header */}
       <div className="sticky top-0 z-20 bg-vp-bg/80 backdrop-blur-md px-4 pt-safe-top pb-2">
         <div className="flex items-center gap-3 h-14">
-          <button onClick={() => navigate(-1)} className="w-10 h-10 flex items-center justify-center -ml-2 rounded-full text-vp-ink hover:bg-vp-surface active:scale-95 transition-all">
+          <button aria-label="Back" onClick={() => navigate(-1)} className="w-10 h-10 flex items-center justify-center -ml-2 rounded-full text-vp-ink hover:bg-vp-surface active:scale-95 transition-all">
             <ArrowLeft size={22} />
           </button>
           <div>
             <h1 className="text-xl font-bold text-vp-ink leading-tight">
               Evidence Chain
             </h1>
-            <p className="text-xs font-medium text-vp-ink-2 mt-0.5">Why SAKSHAM recommended buying {product.name}</p>
+            <p className="text-xs font-medium text-vp-ink-2 mt-0.5">{product.name}</p>
           </div>
         </div>
       </div>
@@ -125,7 +104,7 @@ export function WhyEvidence() {
         
         <div className="flex items-center gap-3 mb-2 mt-4">
            <div className="h-px bg-vp-line flex-1" />
-           <p className="text-[10px] font-bold uppercase tracking-widest text-vp-ink-3">Raw Data Deep Dive</p>
+           <p className="text-[10px] font-bold uppercase tracking-widest text-vp-ink-3">Calculation details</p>
            <div className="h-px bg-vp-line flex-1" />
         </div>
 
@@ -141,13 +120,15 @@ export function WhyEvidence() {
             <h2 className="font-bold text-sm text-vp-ink">Demand Evidence</h2>
             <span className="ml-auto text-[10px] font-semibold px-2 py-0.5 rounded-full"
               style={{ background: 'var(--sk-demand-up-soft)', color: 'var(--sk-demand-up)' }}>
-              {demand.period} days data
+              {demand.period} {demand.period===1?'day':'days'} of data
             </span>
           </div>
           <div className="px-4 pb-2">
-            <EvidenceRow icon={BarChart2} label="14-day average demand" value={`${demand.avgDailyDemand.toFixed(1)} ${product.unit}/day`} subValue={`Total: ${demand.totalSold.toFixed(1)} ${product.unit} in ${demand.period} days`} accent="var(--sk-demand-up)" />
-            <EvidenceRow icon={BarChart2} label="Week 1 average (days 1–7)" value={`${demand.week1AvgDemand.toFixed(1)} ${product.unit}/day`} accent="var(--sk-demand-up)" />
-            <EvidenceRow icon={BarChart2} label="Week 2 average (days 8–14)" value={`${demand.week2AvgDemand.toFixed(1)} ${product.unit}/day`} subValue={`Demand trend: ${demand.demandTrendPercent > 0 ? '+' : ''}${demand.demandTrendPercent}%`} accent="var(--sk-demand-up)" />
+            <EvidenceRow icon={BarChart2} label="Average daily demand" value={`${demand.avgDailyDemand} ${product.unit}/day`} subValue={`Total: ${demand.totalSold} ${product.unit} in ${demand.period} days`} accent="var(--sk-demand-up)" />
+            {demand.week1AvgDemand > 0 && <>
+            <EvidenceRow icon={BarChart2} label="Earlier daily average" value={`${demand.week1AvgDemand.toFixed(1)} ${product.unit}/day`} accent="var(--sk-demand-up)" />
+            <EvidenceRow icon={BarChart2} label="Recent daily average" value={`${demand.week2AvgDemand.toFixed(1)} ${product.unit}/day`} subValue={`Demand trend: ${demand.demandTrendPercent > 0 ? '+' : ''}${demand.demandTrendPercent}%`} accent="var(--sk-demand-up)" />
+            </>}
             <EvidenceRow icon={BarChart2} label="Next-day demand forecast" value={`${demand.forecastNextDayDemand.toFixed(1)} ${product.unit}`} subValue="Based on trend-adjusted recent average" accent="var(--sk-demand-up)" />
           </div>
         </motion.div>
@@ -164,10 +145,10 @@ export function WhyEvidence() {
             <h2 className="font-bold text-sm text-vp-ink">Inventory Evidence</h2>
           </div>
           <div className="px-4 pb-2">
-            <EvidenceRow icon={Package} label="Current stock" value={`${inventory.currentStock} ${product.unit}`} subValue="Recorded today at 8:00 AM" accent="var(--sk-alert)" />
+            <EvidenceRow icon={Package} label="Current stock" value={`${inventory.currentStock} ${product.unit}`} subValue={mode === 'demo' ? 'Sample opening stock plus purchases less sales' : 'Invoice quantities less sales, with same-day purchases counted first'} accent="var(--sk-alert)" />
             <EvidenceRow icon={Package} label="Safety stock threshold" value={`${product.safetyStockDays} days (${inventory.safetyStockQuantity.toFixed(1)} ${product.unit})`} subValue="Minimum buffer before reorder is triggered" accent="var(--sk-alert)" />
-            <EvidenceRow icon={Package} label="Days remaining" value={`${inventory.daysRemaining.toFixed(1)} days`} subValue={`${inventory.currentStock} ${product.unit} ÷ ${inventory.dailyUsageRate.toFixed(1)} ${product.unit}/day`} accent="var(--sk-alert)" />
-            <EvidenceRow icon={Package} label="Below safety stock?" value={inventory.isBelowSafetyStock ? `Yes — reorder needed` : 'No'} subValue={`${inventory.daysRemaining.toFixed(1)} days < ${product.safetyStockDays} days threshold`} accent="var(--sk-alert)" />
+            <EvidenceRow icon={Package} label="Days remaining" value={`${inventory.daysRemaining.toFixed(1)} days`} subValue={`${inventory.currentStock} ${product.unit} ÷ ${inventory.dailyUsageRate} ${product.unit}/day`} accent="var(--sk-alert)" />
+            <EvidenceRow icon={Package} label="Below safety stock?" value={inventory.isBelowSafetyStock ? `Yes — reorder needed` : 'No'} subValue={`${inventory.daysRemaining.toFixed(1)} days ${inventory.isBelowSafetyStock ? '≤' : '>'} ${product.safetyStockDays} days threshold`} accent="var(--sk-alert)" />
           </div>
         </motion.div>
 
@@ -193,6 +174,7 @@ export function WhyEvidence() {
         </motion.div>
 
         {/* REORDER CALCULATION */}
+        {recommendation.priority !== 'routine' && (
         <motion.div
           className="bg-vp-surface rounded-2xl border border-vp-line overflow-hidden"
           initial={{ opacity: 0, y: 12 }}
@@ -222,6 +204,7 @@ export function WhyEvidence() {
           </div>
         </motion.div>
 
+        )}
         {/* SUPPLIER INVOICE EVIDENCE */}
         {invoices.length > 0 && (
           <motion.div
@@ -236,7 +219,7 @@ export function WhyEvidence() {
             </div>
             <div className="px-4 pb-3 space-y-3">
               {invoices.map((inv) => {
-                const line = inv.lines.find((l) => l.productId === productId);
+                const line = inv.lines.find((l) => l.productId === productId || productKey(l.productName) === productKey(product.name));
                 return (
                   <div key={inv.id} className="rounded-xl border border-vp-line p-3">
                     <div className="flex items-center justify-between mb-1">
@@ -246,7 +229,7 @@ export function WhyEvidence() {
                     <p className="text-xs text-vp-ink-2">{inv.invoiceNumber}</p>
                     {line && (
                       <div className="mt-2 pt-2 border-t border-vp-line flex items-center justify-between">
-                        <p className="text-xs text-vp-ink-2">{line.productName} ({line.unit})</p>
+                        <p className="text-xs text-vp-ink-2">{line.quantity} {line.unit} · {line.productName}</p>
                         <p className="font-bold text-sm text-vp-ink">₹{line.unitPrice}/{line.unit}</p>
                       </div>
                     )}
@@ -264,7 +247,7 @@ export function WhyEvidence() {
         )}
 
         {/* MARGIN EVIDENCE */}
-        {margin.previousPurchasePrice !== null && (
+        {margin.marginChange !== null && (
           <motion.div
             className="rounded-2xl border p-4"
             style={{ background: 'var(--sk-demand-down-soft)', borderColor: 'var(--sk-demand-down-line)' }}

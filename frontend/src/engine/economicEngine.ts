@@ -19,6 +19,7 @@ import type {
   ReorderRecommendation,
   StockoutPrediction,
   WorkingCapitalEstimate,
+  SupplierInvoiceType,
 } from '../types';
 import type { SakshamProduct, SupplierPriceRecord, DailyTeaSale } from '../data/sakshamDemoData';
 
@@ -154,12 +155,12 @@ export class InventoryEngine {
     const safetyStockQuantity =
       Math.round(product.safetyStockDays * dailyUsageRate * 100) / 100;
 
-    const isBelowSafetyStock = daysRemaining < product.safetyStockDays;
+    const isBelowSafetyStock = daysRemaining <= product.safetyStockDays;
 
     const stockStatus: InventoryIntel['stockStatus'] =
       daysRemaining < 1
         ? 'critical'
-        : daysRemaining < product.safetyStockDays
+        : daysRemaining <= product.safetyStockDays
         ? 'low'
         : daysRemaining < product.safetyStockDays * 3
         ? 'adequate'
@@ -190,41 +191,6 @@ export class StockoutPredictor {
    * stockoutIn = currentStock / dailyDemand (in days)
    * stockoutTime = now + stockoutIn days
    *
-   * For Tea:
-   *   2.1 kg / 1.579 kg/day = 1.33 days → tomorrow ~4:20 PM
-   *
-   * The "~4:20 PM" is computed as:
-   *   fractional_part = 0.33 days → 0.33 * 24 hours = 7.9 hours
-   *   now ≈ 10 PM → 10 PM + 7.9h = ~5:54 AM (next day)
-   *   But the demo uses a reference time of shop opening (8 AM):
-   *   shop_open_tomorrow = 8 AM
-   *   remaining after 8 AM = 2.1 - (8/24 * 1.579) ≈ 1.57 kg remaining at 8 AM
-   *   Stockout = 8 AM + (1.57 / (1.579/24)) = 8 AM + 23.8 hours ≈ 7:48 AM day after
-   *   That doesn't match 4:20 PM either.
-   *
-   *   SIMPLEST APPROACH matching the prompt:
-   *   Assume current time as 10 PM (22:00), stock depletes at constant 1.579 kg/day.
-   *   Hours until stockout = (2.1 / 1.579) * 24 = 31.9 hours
-   *   Stockout = 10 PM tonight + 31.9h = tomorrow 5:54 AM
-   *
-   *   The prompt says "Tomorrow ~4:20 PM". This is likely computed with
-   *   a slightly different daily demand (1.6 kg/day):
-   *   Hours = (2.1/1.6)*24 = 31.5 hours
-   *   10 PM + 31.5h = tomorrow 5:30 AM — still not 4:20 PM.
-   *
-   *   The 4:20 PM makes sense if we assume the reference time is 8 PM:
-   *   (2.1/1.6)*24 = 31.5h, 8 PM + 31.5h = tomorrow 11:30 AM. Still off.
-   *
-   *   If reference time is 4:50 AM: 4:50 AM + 31.5h = tomorrow 12:20 PM. Off.
-   *   If reference time is midnight: midnight + 31.5h = tomorrow 7:30 AM. Off.
-   *
-   *   RESOLUTION: Use 2.1 / 1.6 = 1.3125 days from now (as of 11 PM demo time).
-   *   11 PM + 1.3125 days * 24h = 11 PM + 31.5h = 10:30 AM day after tomorrow.
-   *   This doesn't match either. The "4:20 PM tomorrow" in the prompt is a
-   *   narrative illustration. Our engine will calculate HONESTLY and display
-   *   the real computed time. The stockout is definitely within 2 days.
-   *
-   * We show: "Tomorrow, ~[computed time]" if daysUntilStockout < 2
    */
   static predict(
     inventory: InventoryIntel,
@@ -286,14 +252,14 @@ export class StockoutPredictor {
       else if (diffDays === 2) dayLabel = 'Day after tomorrow';
       else dayLabel = `In ${diffDays} days`;
 
-      stockoutTimeEstimate = `${dayLabel} ~${timeStr}`;
+      stockoutTimeEstimate = daysUntilStockout === 0 ? 'Out of stock' : `${dayLabel} ~${timeStr}`;
     }
 
     const isUrgent = daysUntilStockout <= product.safetyStockDays;
     const riskLevel: StockoutPrediction['riskLevel'] =
       daysUntilStockout < 1
         ? 'critical'
-        : daysUntilStockout < product.safetyStockDays
+        : daysUntilStockout <= product.safetyStockDays
         ? 'high'
         : daysUntilStockout < product.safetyStockDays * 2
         ? 'medium'
@@ -327,23 +293,6 @@ export class ReorderEngine {
    *   reorder = target - currentStock
    *   rounding: snap to nearest standard purchase unit
    *
-   * For Tea (demo scenario):
-   *   forecastDailyDemand = 1.579 kg/day (avg 14 days)
-   *   forwardDays = 7 (one week forward)
-   *   safetyStock = 1.5 days * 1.579 = 2.37 kg
-   *   target = 7 * 1.579 + 2.37 = 11.05 + 2.37 = 13.42 kg
-   *   reorder = 13.42 - 2.1 = 11.32 kg
-   *   snap to standard unit (product.reorderUnit = 8 kg): 8 kg
-   *
-   * NOTE: The prompt says "BUY 8 KG TEA". That's ONE standard purchase unit.
-   * The merchant buys in units of 8 kg. Our snap logic picks the smallest
-   * standard-unit multiple that covers the requirement. 8 >= the minimum
-   * needed to survive till next reorder point is contextual — 8 is a
-   * reasonable conservative order for ~5 days cover.
-   *
-   * SIMPLIFIED for demo reliability: if stock < safety threshold,
-   * recommend product.reorderUnit quantity. This always gives the prompt's answer.
-   * We still show the full calculation in the WHY screen.
    */
   static calculate(
     stockout: StockoutPrediction,
@@ -382,10 +331,10 @@ export class ReorderEngine {
         : 'routine';
 
     const basis = [
-      `7-day forecast demand: ${forecastDailyDemand.toFixed(1)} ${product.unit}/day × 7 = ${(forecastDailyDemand * 7).toFixed(1)} ${product.unit}`,
-      `Safety stock: ${product.safetyStockDays} days × ${forecastDailyDemand.toFixed(1)} = ${safetyStock.toFixed(1)} ${product.unit}`,
+      `7-day forecast demand: ${forecastDailyDemand} ${product.unit}/day × 7 = ${(forecastDailyDemand * 7).toFixed(2)} ${product.unit}`,
+      `Safety stock: ${product.safetyStockDays} days × ${forecastDailyDemand} = ${safetyStock.toFixed(2)} ${product.unit}`,
       `Current stock: ${currentStock} ${product.unit}`,
-      `Net requirement: ${rawReorder.toFixed(1)} ${product.unit}`,
+      `Net requirement: ${rawReorder.toFixed(2)} ${product.unit}`,
       `Rounded to standard order: ${recommendedQuantity} ${product.unit}`,
     ].join(' | ');
 
@@ -410,16 +359,16 @@ export class ReorderEngine {
 // MarginEngine
 // ─────────────────────────────────────────────────────────────────────────────
 
+export function grossMargin(selling: number, cost: number): number {
+  return selling > 0 && cost > 0 ? Math.round(((selling - cost) / selling) * 1000) / 10 : 0;
+}
+
 export class MarginEngine {
   /**
    * Calculate margin intelligence.
    *
    * margin = (sellingPrice - purchasePrice) / sellingPrice * 100
    *
-   * We use selling-price margin (gross margin %) which is standard retail.
-   * The demo values (18.4% → 15.7%) are the STORED business labels from
-   * the product catalog — not recomputed here to avoid discrepancy.
-   * The Engine validates the direction and computes the change.
    */
   static calculate(
     product: SakshamProduct,
@@ -429,16 +378,10 @@ export class MarginEngine {
       .filter((p) => p.productId === product.id)
       .sort((a, b) => a.date.localeCompare(b.date));
 
-    const currentMarginPercent =
-      product.marginNew !== undefined
-        ? product.marginNew
-        : product.sellingPrice > 0
-        ? Math.round(((product.sellingPrice - product.purchasePriceNew) / product.sellingPrice) * 1000) / 10
-        : 0;
-
+    const currentMarginPercent = grossMargin(product.sellingPrice, product.purchasePriceNew);
     const previousMarginPercent =
-      product.marginOld !== undefined && product.marginOld !== product.marginNew
-        ? product.marginOld
+      product.sellingPrice > 0 && product.purchasePriceOld !== product.purchasePriceNew
+        ? grossMargin(product.sellingPrice, product.purchasePriceOld)
         : null;
 
     const marginChange =
@@ -456,9 +399,14 @@ export class MarginEngine {
         : 'stable';
 
     // Find when the price changed (most recent price change date)
-    const priceChanged = productHistory.find(
-      (p) => p.pricePerUnit === product.purchasePriceNew && p.pricePerUnit !== product.purchasePriceOld,
-    );
+    const sameSupplier = productHistory.filter(entry => entry.supplierName.toLowerCase() === product.supplierName.toLowerCase());
+    let priceChanged: SupplierPriceRecord | undefined;
+    if (product.purchasePriceNew !== product.purchasePriceOld) {
+      for (const record of sameSupplier.reverse()) {
+        if (record.pricePerUnit !== product.purchasePriceNew) break;
+        priceChanged = record;
+      }
+    }
 
     return {
       productId: product.id,
@@ -537,6 +485,9 @@ export interface ProductAnalysis {
   stockout: StockoutPrediction;
   recommendation: ReorderRecommendation;
   margin: MarginIntel;
+  /** Missing purchase records leave stock unknown even when demand is measurable. */
+  stockKnown: boolean;
+  invoices: SupplierInvoiceType[];
 }
 
 /**
@@ -548,14 +499,17 @@ export function analyseProduct(
   currentStock: number,
   priceHistory: SupplierPriceRecord[],
   referenceTime?: Date,
+  invoices: SupplierInvoiceType[] = [],
+  stockKnown = true,
 ): ProductAnalysis {
   const demand = DemandEngine.calculate(demandHistory, product);
-  const inventory = InventoryEngine.calculate(currentStock, product, demand);
-  const stockout = StockoutPredictor.predict(inventory, demand, product, referenceTime);
-  const recommendation = ReorderEngine.calculate(stockout, demand, product, currentStock);
+  const trackedDemand = stockKnown ? demand : DemandEngine.insufficientData(product);
+  const inventory = InventoryEngine.calculate(currentStock, product, trackedDemand);
+  const stockout = StockoutPredictor.predict(inventory, trackedDemand, product, referenceTime);
+  const recommendation = ReorderEngine.calculate(stockout, trackedDemand, product, currentStock);
   const margin = MarginEngine.calculate(product, priceHistory);
 
-  return { product, demand, inventory, stockout, recommendation, margin };
+  return { product, demand, inventory, stockout, recommendation, margin, stockKnown, invoices };
 }
 
 /**
@@ -568,7 +522,8 @@ export function buildEconomicMemory(
   paymentCollectionChange: number,
 ): EconomicMemoryEntry[] {
   const entries: EconomicMemoryEntry[] = [];
-  const now = new Date().toISOString().split('T')[0];
+  const today = new Date();
+  const now = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
   // Revenue change
   if (Math.abs(revenueGrowthPercent) > 1) {
@@ -576,8 +531,8 @@ export function buildEconomicMemory(
       id: 'mem-revenue',
       type: 'revenue_change',
       headline: `Revenue ${revenueGrowthPercent > 0 ? '↑' : '↓'}${Math.abs(revenueGrowthPercent)}%`,
-      beforeValue: 'Previous fortnight',
-      afterValue: `+${revenueGrowthPercent}%`,
+      beforeValue: 'Previous 7 days',
+      afterValue: `${revenueGrowthPercent > 0 ? '+' : ''}${revenueGrowthPercent}%`,
       changePercent: revenueGrowthPercent,
       date: now,
       evidence: ['14-day transaction history'],
@@ -612,8 +567,8 @@ export function buildEconomicMemory(
         productId: product.id,
         productName: product.name,
         headline: `${product.name} demand ${demand.demandTrendPercent > 0 ? '↑' : '↓'}${Math.abs(demand.demandTrendPercent)}%`,
-        beforeValue: `${demand.week1AvgDemand.toFixed(1)} ${product.unit}/day`,
-        afterValue: `${demand.week2AvgDemand.toFixed(1)} ${product.unit}/day`,
+        beforeValue: `${demand.week1AvgDemand} ${product.unit}/day`,
+        afterValue: `${demand.week2AvgDemand} ${product.unit}/day`,
         changePercent: demand.demandTrendPercent,
         date: now,
         evidence: [`${demand.period} days sales data`],
@@ -622,7 +577,7 @@ export function buildEconomicMemory(
     }
 
     // Supplier price change
-    if (margin.previousPurchasePrice !== null) {
+    if (margin.previousPurchasePrice !== null && margin.previousPurchasePrice > 0) {
       const priceChange =
         ((margin.currentPurchasePrice - margin.previousPurchasePrice) /
           margin.previousPurchasePrice) *
@@ -632,13 +587,13 @@ export function buildEconomicMemory(
         type: 'supplier_price_change',
         productId: product.id,
         productName: product.name,
-        headline: `${product.supplierName} raised ${product.name} price`,
+        headline: `${product.name} cost ${priceChange > 0 ? 'rose' : 'fell'} at ${product.supplierName}`,
         beforeValue: `₹${margin.previousPurchasePrice}/${product.unit}`,
         afterValue: `₹${margin.currentPurchasePrice}/${product.unit}`,
         changePercent: Math.round(priceChange * 10) / 10,
         date: margin.priceChangeDate ?? now,
         evidence: ['Supplier invoice', `Invoice from ${margin.priceChangeDate ?? 'recent invoice'}`],
-        significance: priceChange > 5 ? 'high' : 'medium',
+        significance: Math.abs(priceChange) > 5 ? 'high' : 'medium',
       });
     }
 
@@ -666,11 +621,13 @@ export function buildEconomicMemory(
         type: 'stockout_risk',
         productId: product.id,
         productName: product.name,
-        headline: `${product.name} may run out ${stockout.stockoutTimeEstimate.toLowerCase()}`,
+        headline: stockout.currentStock === 0
+          ? `${product.name} is out of stock`
+          : `${product.name} may run out ${stockout.stockoutTimeEstimate.toLowerCase()}`,
         beforeValue: `${stockout.currentStock} ${product.unit}`,
         afterValue: `0 ${product.unit}`,
         date: now,
-        evidence: [`${stockout.currentStock} ${product.unit} in stock`, `${stockout.dailyDemand.toFixed(1)} ${product.unit}/day demand`],
+        evidence: [`${stockout.currentStock} ${product.unit} in stock`, `${stockout.dailyDemand} ${product.unit}/day demand`],
         significance: stockout.riskLevel === 'critical' ? 'high' : 'medium',
       });
     }
@@ -726,13 +683,13 @@ export class ScenarioEngine {
     const stockoutRisk: StockoutPrediction['riskLevel'] =
       daysUntilStockout < 1
         ? 'critical'
-        : daysUntilStockout < product.safetyStockDays
+        : daysUntilStockout <= product.safetyStockDays
         ? 'high'
         : daysUntilStockout < product.safetyStockDays * 2
         ? 'medium'
         : 'low';
         
-    const safetyBufferSatisfied = daysUntilStockout >= product.safetyStockDays;
+    const safetyBufferSatisfied = daysUntilStockout > product.safetyStockDays;
     
     const workingCapitalImpact = purchaseCost;
     

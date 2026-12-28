@@ -1,4 +1,3 @@
-import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, Mic, Receipt } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';

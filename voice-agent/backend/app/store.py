@@ -95,15 +95,6 @@ class TransactionStore:
             rows = [t for t in rows if t.status == status]
         return sorted(rows, key=lambda t: t.timestamp, reverse=True)
 
-    def set_status(self, txn_id: str, status: TransactionStatus) -> Transaction | None:
-        with self._lock:
-            txn = next((t for t in self._items if t.id == txn_id), None)
-            if txn is None:
-                return None
-            txn.status = status
-            self._rewrite_day(_local_date(txn.timestamp))
-            return txn
-
     def delete(self, txn_id: str) -> bool:
         with self._lock:
             txn = next((t for t in self._items if t.id == txn_id), None)
@@ -117,20 +108,6 @@ class TransactionStore:
     def last_pending(self) -> Transaction | None:
         rows = self.list(status=TransactionStatus.pending)
         return rows[0] if rows else None
-
-    def match_payment(self, amount: float, when: datetime, window_min: float = 10.0) -> Transaction | None:
-        """Oldest pending transaction with this amount inside the time window.
-
-        The payment-matching module owns this decision; the endpoint exists so
-        the two halves can be tested end to end.
-        """
-        window = window_min * 60
-        candidates = [
-            t
-            for t in self.list(status=TransactionStatus.pending)
-            if abs(t.amount - amount) < 0.01 and 0 <= t.age_seconds(when) <= window
-        ]
-        return min(candidates, key=lambda t: t.timestamp) if candidates else None
 
     def summary(self, day: date | None = None) -> dict:
         day = day or date.today()

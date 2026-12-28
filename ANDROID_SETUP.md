@@ -1,153 +1,37 @@
-# Android Setup — VyaparPulse (Capacitor)
+# Vigil on Android
 
-This document covers packaging the existing React/Vite frontend as an Android
-APK using Capacitor.
+The root `app-debug.apk` is a debug build for the hackathon. Its application ID is `com.vigil.merchant`. This installs alongside Saksham and starts with its own empty storage. Existing Saksham records are separate.
 
-## Prerequisites
+## Build
 
-- **Node.js** 18+ (already in use)
-- **Android Studio** — latest stable (Hedgehog or newer)
-- **Android SDK** — API level 33+ (installed via Android Studio SDK Manager)
-- **Java/JDK** — 17+ (bundled with Android Studio or installed separately)
+Use Node.js 24 or 26, JDK 21, Android SDK Platform 36, Build Tools 35.0.0 and platform-tools. Set `JAVA_HOME` and `ANDROID_HOME` to your installed paths. Run from the repository root in PowerShell.
 
-## Steps
-
-### 1. Install Capacitor dependencies
-
-From the `frontend/` directory:
-
-```bash
-npm install @capacitor/core @capacitor/cli @capacitor/android
-```
-
-### 2. Initialize Capacitor
-
-```bash
-npx cap init "VyaparPulse" "com.vyaparpulse.app" --web-dir dist
-```
-
-This creates `capacitor.config.ts` in the project root.
-
-### 3. Add Android platform
-
-```bash
-npx cap add android
-```
-
-This creates the `android/` directory with a full Android Studio project.
-
-### 4. Build the web app
-
-```bash
+```powershell
+Set-Location frontend
+npm ci
 npm run build
-```
-
-This produces the `dist/` directory that Capacitor will serve.
-
-### 5. Sync web assets to Android
-
-```bash
 npx cap sync android
+Set-Location android
+.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest
 ```
 
-### 6. Open in Android Studio
+The output is `frontend/android/app/build/outputs/apk/debug/app-debug.apk`. Rebuild the web assets and sync after frontend changes. To install on a connected test device with USB debugging enabled, run from `frontend/android`
 
-```bash
-npx cap open android
+```powershell
+adb devices
+adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Or open `frontend/android/` directly in Android Studio.
+## Phone walkthrough
 
-### 7. Build and run
+1. Launch Vigil on Android 7 or newer with a current Android System WebView. Use the [demo steps](README.md) first. The demo needs no notification permission.
+2. Exit the sample shop. Try a voice sale and review the draft before saving. Speech support depends on the installed recognition service. Try supplier invoice capture and compare the proposed fields against the original.
+3. For an optional alert test, open **Verify → Notification settings**. Android notification access is broad. Enable it only on a test device you control. Revoke it in Android settings when done.
+4. Record a UPI bill. Use **Choose screenshot** or share an image with Vigil from another app. Check the parsed fields, select the intended bill and run the check. Recheck after a delayed alert. Test both a cold launch and sharing while Vigil is open.
+5. Confirm that a wrong reference stays pending. Check the actual bank entry independently. Reusing a confirmed reference for a second bill should fail even after reopening the app.
 
-In Android Studio:
-- Select a device or emulator (recommended: Pixel 6 API 33+)
-- Click **Run** (green play button)
-- The APK will install and launch
+The listener considers a limited set of bank and payment app packages and registered sender patterns from supported default messaging apps. See [CreditParser](frontend/android/app/src/main/java/com/vyaparpulse/app/CreditParser.java) for the exact list. Notification formatting, redaction and device restrictions can prevent matching. A match provides corroborating evidence only.
 
-## Configuration Notes
+## Optional USB development
 
-### Backend / Voice Agent URLs
-
-For a device or emulator to reach localhost servers, update `capacitor.config.ts`:
-
-```ts
-const config: CapacitorConfig = {
-  appId: 'com.vyaparpulse.app',
-  appName: 'VyaparPulse',
-  webDir: 'dist',
-  server: {
-    // For Android emulator → host machine:
-    // url: 'http://10.0.2.2:5173',
-    // For real device on LAN:
-    // url: 'http://192.168.x.x:5173',
-    cleartext: true, // Required for HTTP (non-HTTPS) dev servers
-  },
-};
-```
-
-Also set environment variables before building:
-
-```bash
-VITE_BACKEND_URL=http://10.0.2.2:8000    # For emulator
-VITE_VOICE_URL=http://10.0.2.2:8000      # For emulator
-```
-
-Or for a real device on WiFi:
-```bash
-VITE_BACKEND_URL=http://192.168.x.x:8000
-VITE_VOICE_URL=http://192.168.x.x:8000
-```
-
-### Cleartext HTTP (Android 9+)
-
-Android blocks cleartext HTTP by default. Capacitor's `cleartext: true` handles
-this for the WebView, but if you need additional network permissions, add to
-`android/app/src/main/AndroidManifest.xml`:
-
-```xml
-<application android:usesCleartextTraffic="true" ...>
-```
-
-### Microphone Permission
-
-For voice recording, ensure `android/app/src/main/AndroidManifest.xml` includes:
-
-```xml
-<uses-permission android:name="android.permission.RECORD_AUDIO" />
-<uses-permission android:name="android.permission.INTERNET" />
-```
-
-Capacitor should add INTERNET by default, but RECORD_AUDIO must be verified.
-
-### Status Bar / Navigation Bar
-
-For a clean demo, consider hiding the status bar in the Capacitor config:
-
-```ts
-plugins: {
-  StatusBar: {
-    style: 'DARK',
-    backgroundColor: '#1B4332', // vp-brand green
-  },
-},
-```
-
-## Generating a signed APK
-
-For SIH submission:
-
-1. In Android Studio: **Build → Generate Signed Bundle / APK**
-2. Select **APK**
-3. Create or use a keystore
-4. Build type: **release**
-5. The APK will be in `android/app/build/outputs/apk/release/`
-
-## Troubleshooting
-
-| Issue | Fix |
-|-------|-----|
-| White screen on device | Check that `npm run build` ran and `npx cap sync` was done after |
-| Cannot reach backend | Use `10.0.2.2` (emulator) or LAN IP (device), not `localhost` |
-| Microphone not working | Check RECORD_AUDIO permission in manifest |
-| Build fails in Android Studio | Ensure JDK 17+ and Gradle sync succeeded |
+For locally running test services, configure the [frontend variables](frontend/README.md) before building and forward the relevant ports with `adb reverse tcp:8000 tcp:8000` and `adb reverse tcp:8203 tcp:8203`. The standalone build needs neither service.

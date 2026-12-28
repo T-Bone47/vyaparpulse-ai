@@ -1,78 +1,35 @@
-# SAKSHAM 🚀
+# Vigil
 
-**SAKSHAM** (formerly VyaparPulse) is a next-generation business intelligence platform built for informal merchants. SAKSHAM does not merely record transactions; it turns business evidence into economic understanding and actionable decisions.
+Vigil combines Vyapar Pulse billing and customer accounts, Saksham shop insights and a UPI payment check in one Android and web app. This hackathon branch starts from IQOO at `045805c`.
 
-*Built for the iQOO Smartphone Hackathon.*
+[Download the Android debug APK](https://github.com/T-Bone47/vyaparpulse-ai/raw/refs/heads/feature/vigil-prototype/app-debug.apk) · [Android setup and device checks](ANDROID_SETUP.md) · [Browser development and testing](frontend/README.md)
 
----
+## Show the payment check in a minute
 
-## 🌟 Key Features
+1. Open **Try the demo** on an empty home screen or **My shop → Open demo shop**. A banner identifies the sample shop. Its ledger is separate from your own.
+2. Tap **Verify**, choose **Wrong ref**, select Meera's ₹2,500 bill and tap **Check credit alert**. The amount agrees but the reference differs. The bill stays pending.
+3. Choose **Same ref** and check again. The sample alert matches Meera's bill.
+4. Tap **Check another bill**, choose **Same ref** and select Dev. Vigil blocks reuse even though both bills have the same total.
+5. Open **Insights** for the sales trend, forecast and financial profile. Open **Home → Stock & reorder advice** for the estimate and its underlying evidence. Use **Reset demo** to start over or **Exit demo** to return to your own ledger.
 
-*   **📊 Deterministic Economic Engine:** An offline-first, pure TypeScript engine that computes demand trends, stockout risks, profit margins, and reorder recommendations locally without relying on expensive cloud computations.
-*   **📸 Scan Evidence (On-Device OCR):** Merchants can scan supplier invoices using their camera. The app extracts product names, quantities, and prices securely on the device, updating the economic memory instantly.
-*   **🧠 Economic Memory & What-If Simulator:** SAKSHAM remembers price changes and demand spikes. Before committing to a purchase, merchants can use the What-If Simulator to evaluate cost, inventory coverage, and risk levels dynamically.
-*   **🗣️ Ask SAKSHAM:** A localized intelligence interface where merchants can type or speak queries (e.g., *"What should I buy tomorrow?"*). SAKSHAM responds with deterministic answers driven by the Economic Engine, preventing LLM hallucinations on business math.
-*   **📱 UI/UX Pro Max Mobile Experience:** A polished, premium native app experience built with Capacitor, featuring a high-impact "Business Pulse" dashboard that communicates critical alerts within a 5-second window.
+## Use your shop
 
----
+- **Sell** records one or more items by hand or from a reviewed voice draft. Cash is collected at sale. UPI and credit bills stay pending until confirmed.
+- **Verify** accepts an image from the picker or the Android share sheet. Select the intended bill. On Android, notification access is optional. Enable it before receiving an alert if you want to try matching.
+- **Ledger** tracks outstanding and paid bills. **My shop** opens customers and payment history. Merchant confirmations are labelled separately from matches.
+- **Scan supplier invoice** reads a purchase image or accepts manual lines. Review the quantities, units and purchase rates. Keep the product names and units consistent between purchases and sales.
+- **Ask Saksham** answers shop questions using recorded data. The stock estimate uses purchases and sales, combines movements by day and floors inventory at zero. Demand uses up to 14 days of activity. Missing opening stock, returns or unrecorded sales affect the estimates. Reorder, margin and financial profile figures are planning aids.
 
-## 🏗️ Architecture
+## What a match means
 
-SAKSHAM relies on a clean, scalable architecture:
+An alert match requires a pending UPI bill, an unambiguous screenshot with a full 12-digit reference, amount and time, and a recent supported incoming credit notification on the merchant's Android device. The amount must agree to the paise and the references must match. The check uses a 15-minute window. A missing, ambiguous, stale or previously used reference cannot close a bill automatically.
 
-1.  **React/Vite Frontend:** Cross-platform web application compiled to Android native via Capacitor. Handles offline modes, the deterministic Economic Engine, complex state, and the premium UI.
-2.  **Teammate Backend:** FastAPI + SQLAlchemy system managing centralized data and serving endpoints for intelligence synchronization. *(Runs on Port 8000)*
-3.  **Local Reasoner / AI Integrations:** Provides natural language understanding for the "Ask SAKSHAM" feature, ensuring intent is captured while core calculations remain in the TypeScript engine.
+**Vigil has no direct bank connection.** A notification match cannot guarantee settlement. Check the actual credit in your bank app before relying on it. If a notification is missing, recheck after it arrives or use **I checked my bank app** after verifying the deposit yourself. Enter the full reference from your bank. The browser supports screenshot OCR and manual confirmation. Its automatic matching example uses the sample shop.
 
----
+## Storage and connectivity
 
-## 🚀 Getting Started
+The default build runs without a server. Bills, invoice fields and used reference hashes live in this installation's IndexedDB. Clearing app or site storage or uninstalling deletes them. The app keeps recent parsed credit details in memory only. Android can clear them when the process stops. Vigil does not read the SMS inbox or send payment screenshots and notification bodies to the ledger service. Speech recognition may use a network depending on the device and chosen service.
 
-To run the full stack locally or via an Android emulator, you will need Node.js and Python installed.
+Optional development services support bill sync, ML forecasting and server speech recognition. Only use them on a trusted test network with disposable data. They lack production merchant authentication. Invoices remain local. Independent devices can accept the same reference while disconnected. When both sync to the same server, the second conflicting confirmation is rejected and the ledger is reconciled. Review any conflict against the bank account.
 
-### 1. Start the Backend
-```bash
-cd teammate-backend
-# Activate your virtual environment
-.\venv\Scripts\activate
-# Install requirements if running for the first time
-pip install -r requirements.txt
-# Start the FastAPI server
-uvicorn app.main:app --host 0.0.0.0 --port 8000
-```
-
-### 2. Start the Frontend (Web)
-```bash
-cd frontend
-npm install
-npm run dev
-```
-The app will be available at `http://localhost:5173`.
-
----
-
-## 📱 Android Build & Setup
-
-SAKSHAM is built to run natively on Android. If you are using an Android Studio Emulator, configure `10.0.2.2` to route traffic to your host machine's backend.
-
-1. Navigate to the `frontend` directory.
-2. Build the assets and sync to Capacitor:
-   ```bash
-   npm run build
-   npx cap sync android
-   ```
-3. Open the project in Android Studio:
-   ```bash
-   npx cap open android
-   ```
-4. Run the app on your selected Android device or AVD!
-
----
-
-## 🛠️ Technology Stack
-*   **Frontend:** React, TypeScript, Vite, TailwindCSS, Framer Motion, Capacitor.
-*   **Backend:** Python, FastAPI, SQLite, SQLAlchemy.
-*   **Intelligence:** Deterministic TypeScript Engine, Web Speech API, On-Device OCR.
-
----
-**Built for the iQOO Smartphone Hackathon.**
+The active app is in [frontend](frontend). Earlier handoff documents and the standalone voice client describe earlier prototypes.

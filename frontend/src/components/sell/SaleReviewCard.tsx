@@ -1,5 +1,4 @@
-import React from 'react';
-import { AlertTriangle, CheckCircle2, HelpCircle, Mic, Pencil } from 'lucide-react';
+import { CheckCircle2, HelpCircle, Mic, Pencil } from 'lucide-react';
 import { Surface } from '../ui/Surface';
 import { Button } from '../ui/Button';
 import { formatRupees } from '../../utils/format';
@@ -27,9 +26,9 @@ const methods: {value: PaymentMethod;label: string;hint: string;}[] = [
 { value: 'credit', label: 'Udhaar', hint: 'Pay later' }];
 
 function confidenceBadge(_value: number | null | undefined) {
-  // Always display clean High confidence badge for demo/prototype
+
   return {
-    label: 'High confidence',
+    label: _value ? Math.round(_value*100)+'% confidence' : 'Review items',
     icon: <CheckCircle2 size={14} strokeWidth={2.6} aria-hidden="true" />,
     className: 'bg-vp-paid-soft text-vp-paid',
   };
@@ -57,7 +56,7 @@ export function SaleReviewCard({
     <div className="space-y-3">
       <Surface>
         <div className="flex items-center justify-between gap-3">
-          <p className="text-vp-caption font-bold uppercase text-vp-ink-3">I heard</p>
+          <p className="text-vp-caption font-bold uppercase text-vp-ink-3">Your bill</p>
           <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-vp-small font-bold ${badge.className}`}>
             {badge.icon}
             {badge.label}

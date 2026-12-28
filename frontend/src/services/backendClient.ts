@@ -1,13 +1,3 @@
-/**
- * BackendApiClient
- * ================
- * Talks to the EXISTING teammate backend (smart_merchant_backend). Every
- * request/response shape here was read from app/schemas.py and app/routers/
- * directly, then confirmed live: this backend was actually started and
- * queried against its own real merchant.db during this integration (see
- * PRODUCTION_INTEGRATION_REPORT.md for the raw responses). Not modified --
- * this file only calls it.
- */
 import type { BackendTransactionCreate, BackendTransactionOut } from './canonicalTransaction';
 
 export interface BackendTodaySummary {
@@ -44,7 +34,7 @@ export interface BackendPaymentOut {
   type: string;
   amount: number;
   timestamp: string;
-  raw_message: string | null;
+  evidence_id?: string;
   processed: boolean;
   matched: boolean;
   received_at: string;
@@ -54,6 +44,12 @@ export interface BackendPaymentResult {
   payment: BackendPaymentOut;
   matched_transaction: BackendTransactionOut | null;
   message: string;
+}
+
+export class LedgerConflict extends Error {
+  constructor() {
+    super('Ledger conflict (409). Check this bill before handing over goods.');
+  }
 }
 
 export class BackendUnavailableError extends Error {
@@ -78,12 +74,14 @@ export class BackendApiClient {
     let res: Response;
     try {
       res = await fetch(`${this.baseUrl}${path}`, {
+        signal: AbortSignal.timeout(8000),
         ...init,
         headers: { 'Content-Type': 'application/json', ...init?.headers },
       });
     } catch (err) {
       throw new BackendUnavailableError(err);
     }
+    if (res.status === 409) throw new LedgerConflict();
     if (!res.ok) {
       const body = await res.text().catch(() => '');
       throw new Error(`backend ${path} returned ${res.status}: ${body}`);
@@ -101,14 +99,23 @@ export class BackendApiClient {
   }
 
   createTransaction(payload: BackendTransactionCreate): Promise<BackendTransactionOut> {
-    return this.request('/transactions', { method: 'POST', body: JSON.stringify(payload) });
+    return this.request('/transactions', {
+      method: 'POST',
+      body: JSON.stringify({ merchant_id: this.defaultMerchantId, ...payload }),
+    });
   }
 
-  listTransactions(opts?: { merchantId?: string; status?: 'PENDING' | 'PAID'; limit?: number }): Promise<BackendTransactionOut[]> {
+  listTransactions(opts?: {
+    merchantId?: string;
+    status?: 'PENDING' | 'PAID';
+    limit?: number;
+    offset?: number;
+  }): Promise<BackendTransactionOut[]> {
     const params = new URLSearchParams();
     const merchant = opts?.merchantId ?? this.defaultMerchantId;
     if (merchant) params.set('merchant_id', merchant);
     if (opts?.status) params.set('status', opts.status);
+    if (opts?.offset) params.set('offset', String(opts.offset));
     if (opts?.limit) params.set('limit', String(opts.limit));
     return this.request(`/transactions?${params}`);
   }
@@ -133,26 +140,22 @@ export class BackendApiClient {
   }
 
   getTransaction(id: string): Promise<BackendTransactionOut> {
-    return this.request(`/transactions/${id}`);
+    return this.request(`/transactions/${id}?${this.merchantQuery()}`);
   }
 
-  submitPayment(payload: { merchant_id?: string; type: 'CREDIT' | 'DEBIT'; amount: number; timestamp?: string; reference?: string }): Promise<BackendPaymentResult> {
-    return this.request('/payments', { method: 'POST', body: JSON.stringify(payload) });
+  settle(payload: {
+    transaction_id: string;
+    amount: number;
+    timestamp: string;
+    kind: 'manual' | 'alert';
+    evidence_id: string;
+  }): Promise<BackendPaymentResult> {
+    return this.request('/payments/settle', {
+      method: 'POST',
+      body: JSON.stringify({ merchant_id: this.defaultMerchantId, ...payload }),
+    });
   }
-
-  submitRawPayment(payload: { merchant_id?: string; message: string; sender?: string; received_at?: string }): Promise<BackendPaymentResult> {
-    return this.request('/payments/raw', { method: 'POST', body: JSON.stringify(payload) });
-  }
-
   listPayments(merchantId?: string): Promise<BackendPaymentOut[]> {
     return this.request(`/payments?${this.merchantQuery(merchantId)}`);
-  }
-
-  /** Merchant's manual pick in Payment Review. transactionId=null marks "none of these". */
-  manualMatchPayment(paymentId: string, transactionId: string | null): Promise<BackendPaymentResult> {
-    return this.request(`/payments/${paymentId}/match`, {
-      method: 'PATCH',
-      body: JSON.stringify({ transaction_id: transactionId }),
-    });
   }
 }

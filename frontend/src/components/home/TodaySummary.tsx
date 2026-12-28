@@ -1,4 +1,3 @@
-import React from 'react';
 import { ArrowDownRight, ArrowUpRight, CheckCircle2, Clock, Minus } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import { formatPercent, formatRupees } from '../../utils/format';

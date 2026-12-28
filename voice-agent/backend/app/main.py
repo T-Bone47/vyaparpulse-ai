@@ -2,10 +2,10 @@
 
 Run it:
 
-    uvicorn app.main:app --reload
+    uvicorn app.main:app --reload --port 8203
 
-Then open http://127.0.0.1:8000 for the merchant console, or
-http://127.0.0.1:8000/docs for the API.
+Then open http://127.0.0.1:8203 for the merchant console, or
+http://127.0.0.1:8203/docs for the API.
 """
 
 from __future__ import annotations

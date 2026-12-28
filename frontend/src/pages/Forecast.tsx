@@ -1,4 +1,3 @@
-import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Info } from 'lucide-react';
 import { AppBar } from '../components/shell/AppBar';
@@ -21,7 +20,7 @@ export function Forecast() {
   if (dataState === 'loading') {
     return (
       <div className="pb-8" aria-busy="true">
-        <AppBar title="Cash-flow forecast" subtitle="Next 7 days" />
+        <AppBar title="Revenue forecast" subtitle="Next 7 days" />
         <div className="space-y-5 px-4 pt-4">
           <Skeleton className="h-[232px] rounded-vp" />
           <Skeleton className="h-[248px] rounded-vp" />
@@ -33,7 +32,7 @@ export function Forecast() {
   if (!hasEnoughHistory) {
     return (
       <div className="pb-8">
-        <AppBar title="Cash-flow forecast" />
+        <AppBar title="Revenue forecast" />
         <div className="px-4 pt-4">
           <LearningState actionLabel="Record a sale" onAction={() => navigate('/sell')} />
         </div>
@@ -43,7 +42,7 @@ export function Forecast() {
 
   return (
     <div className="pb-8">
-      <AppBar title="Cash-flow forecast" subtitle="Next 7 days" />
+      <AppBar title="Revenue forecast" subtitle="Next 7 days" />
 
       <div className="space-y-5 px-4 pt-4">
         <Surface>
@@ -100,8 +99,7 @@ export function Forecast() {
               className="mt-0.5 shrink-0 text-vp-ink-3"
               aria-hidden="true" />
             
-            This forecast uses only your own sales history and how quickly your customers pay. It
-            is worked out inside the app and updates as you record more sales.
+            Revenue measures sales. Outstanding bills may still be unpaid.
           </p>
         </Surface>
       </div>

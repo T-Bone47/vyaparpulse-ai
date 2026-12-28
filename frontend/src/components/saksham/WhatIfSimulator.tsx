@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Check, AlertTriangle, Info, ArrowRight } from 'lucide-react';
+import { Check, AlertTriangle } from 'lucide-react';
 import { ScenarioEngine } from '../../engine/economicEngine';
-import type { SakshamProduct, InventoryIntel, ProductDemandIntel, ReorderRecommendation } from '../../types';
+import type { SakshamProduct } from '../../data/sakshamDemoData';
+import type { InventoryIntel, ProductDemandIntel, ReorderRecommendation } from '../../types';
 import { formatRupees } from '../../utils/format';
 
 interface WhatIfSimulatorProps {
@@ -29,6 +30,7 @@ export function WhatIfSimulator({
   );
 
   const options = [
+    0,
     Math.max(1, Math.floor(recommendation.recommendedQuantity / 2)),
     recommendation.recommendedQuantity,
     Math.floor(recommendation.recommendedQuantity * 1.5),
@@ -50,6 +52,7 @@ export function WhatIfSimulator({
         {options.map((qty) => (
           <button
             key={qty}
+            aria-pressed={selectedQty === qty}
             onClick={() => setSelectedQty(qty)}
             className={`snap-center shrink-0 px-5 py-3 rounded-2xl text-sm font-bold border-2 transition-all flex items-center justify-center min-w-[80px] ${
               selectedQty === qty
@@ -72,39 +75,32 @@ export function WhatIfSimulator({
           className="bg-vp-surface rounded-2xl p-5 border border-vp-line/50 shadow-sm mt-2"
         >
           {/* Data Grid */}
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-2 break-words">
             <div>
               <p className="text-[10px] text-vp-ink-3 font-bold mb-1 uppercase tracking-wider">Est. Cost</p>
-              <p className="font-bold text-vp-ink text-lg">{formatRupees(scenario.purchaseCost)}</p>
+              <p className="font-bold text-vp-ink text-base">{formatRupees(scenario.purchaseCost, { decimals: !Number.isInteger(scenario.purchaseCost) })}</p>
             </div>
             <div>
               <p className="text-[10px] text-vp-ink-3 font-bold mb-1 uppercase tracking-wider">Coverage</p>
-              <p className="font-bold text-vp-ink text-lg">~{scenario.coverageDays.toFixed(1)} days</p>
+              <p className="font-bold text-vp-ink text-base">~{scenario.coverageDays.toFixed(1)} days</p>
             </div>
             <div>
-              <p className="text-[10px] text-vp-ink-3 font-bold mb-1 uppercase tracking-wider">Risk Level</p>
+              <p className="text-[10px] text-vp-ink-3 font-bold mb-1 uppercase tracking-wider">Buffer</p>
               <div className="flex items-center gap-1.5 mt-1">
                  {!scenario.safetyBufferSatisfied ? (
-                    <><AlertTriangle size={14} className="text-[var(--sk-alert)]" /> <span className="text-sm font-bold text-[var(--sk-alert)] leading-none">AT RISK</span></>
+                    <><AlertTriangle size={14} className="text-[var(--sk-alert)]" /> <span className="text-sm font-bold text-[var(--sk-alert)] leading-none">LOW</span></>
                  ) : (
-                    <><Check size={14} className="text-[var(--sk-demand-up)]" /> <span className="text-sm font-bold text-[var(--sk-demand-up)] leading-none">SAFE</span></>
+                    <><Check size={14} className="text-[var(--sk-demand-up)]" /> <span className="text-sm font-bold text-[var(--sk-demand-up)] leading-none">MET</span></>
                  )}
               </div>
             </div>
           </div>
 
           <div className="mt-5 pt-4 border-t border-vp-line/50">
-             {scenario.isRecommended ? (
-                <div className="flex items-center gap-2">
-                   <div className="w-1.5 h-1.5 rounded-full bg-[var(--sk-demand-up)]" />
-                   <p className="text-sm font-bold text-vp-ink">SAKSHAM recommends {recommendation.recommendedQuantity} {product.unit}</p>
-                </div>
-             ) : (
-                <div className="flex items-center gap-2">
-                   <div className="w-1.5 h-1.5 rounded-full bg-vp-ink-3" />
-                   <p className="text-sm text-vp-ink-2"><span className="font-semibold text-vp-ink">Note:</span> SAKSHAM recommends {recommendation.recommendedQuantity} {product.unit}</p>
-                </div>
-             )}
+            <p className="text-sm text-vp-ink-2">
+              Projected stock <strong>{scenario.projectedStock} {product.unit}</strong>
+              {scenario.isRecommended ? ' · Recommended' : ` · Suggested order is ${recommendation.recommendedQuantity} ${product.unit}`}
+            </p>
           </div>
         </motion.div>
       </AnimatePresence>
