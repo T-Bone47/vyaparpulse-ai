@@ -47,6 +47,7 @@ interface Props {
   switchMode: () => void;
 }
 interface NewSaleInput {
+  id: string;
   customerName: string;
   items: LineItem[];
   method: PaymentMethod;
@@ -171,7 +172,9 @@ function useLedger({ mode, dataState, offline, switchMode }: Props) {
           ? 'Credit alert matched'
           : t.paymentKind === 'manual'
             ? 'Checked by merchant'
-            : 'Recorded payment',
+            : t.paymentKind === 'cash'
+              ? 'Cash repayment'
+              : 'Recorded payment',
       time: t.paidAt ? new Date(t.paidAt).toLocaleString('en-IN') : t.time,
       state: 'matched',
       matchedRef: t.ref,
@@ -201,21 +204,24 @@ function useLedger({ mode, dataState, offline, switchMode }: Props) {
   }
   async function addSale(input: NewSaleInput): Promise<Transaction> {
     const bill = makeBill(
-      crypto.randomUUID(),
+      input.id,
       input.customerName,
       input.items,
       input.method,
       new Date().toISOString(),
     );
     bill.syncedOffline = !!remote;
-    await change((prev) => ({ ...prev, bills: [bill, ...prev.bills] }));
+    await change((prev) => {
+      if (prev.bills.some((b) => b.id === bill.id)) throw new Error('Bill already saved');
+      return { ...prev, bills: [bill, ...prev.bills] };
+    });
     setImpact(null);
     return bill;
   }
   async function settle(
     id: string,
     token: string,
-    kind: 'manual' | 'alert',
+    kind: 'manual' | 'alert' | 'cash',
     time: number,
     amount: number,
   ) {

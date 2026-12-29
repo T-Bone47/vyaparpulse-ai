@@ -19,3 +19,4 @@ frontend/android/app/build/
 frontend/public/ocr/
 .env.local
 *.tsbuildinfo
+frontend/android/.kotlin/

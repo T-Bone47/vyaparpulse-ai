@@ -1,3 +1,4 @@
+import { billTotal, validBill } from '../utils/money';
 import { openDB } from 'idb';
 import type { Transaction, SupplierInvoiceType, LineItem, PaymentMethod } from '../types';
 import { initialsOf } from '../utils/format';
@@ -51,14 +52,8 @@ export function makeBill(
   createdAt: string,
 ): Transaction {
   name = name.trim() || 'Walk-in customer';
-  const amount = items.reduce((s, i) => s + Math.round(i.qty * i.unitPrice * 100), 0) / 100;
-  if (
-    !items.length ||
-    !Number.isFinite(amount) ||
-    amount <= 0 ||
-    items.some((i) => !i.name.trim() || i.qty <= 0 || i.unitPrice <= 0)
-  )
-    throw new Error('Check the items and prices.');
+  const amount = billTotal(items);
+  if (!validBill(items, amount)) throw new Error('Check the items and prices.');
   return {
     id,
     ref: '#' + id.slice(-6).toUpperCase(),
@@ -99,12 +94,17 @@ export function applySettlement(
   data: Ledger,
   id: string,
   token: string,
-  kind: 'alert' | 'manual',
+  kind: 'alert' | 'manual' | 'cash',
   paidAt: string,
 ): Ledger {
   if (data.used.includes(token)) throw new Error('Already used. This credit is linked to another bill.');
   const bill = data.bills.find((b) => b.id === id);
-  if (!bill || bill.status !== 'pending' || (kind === 'alert' && bill.method !== 'upi'))
+  if (
+    !bill ||
+    bill.status !== 'pending' ||
+    (kind === 'alert' && bill.method !== 'upi') ||
+    (kind === 'cash' && bill.method !== 'credit')
+  )
     throw new Error('This bill is no longer available. Check the ledger.');
   return {
     ...data,
@@ -178,7 +178,11 @@ export async function syncLedger(client: BackendApiClient, key: string) {
     bill.receivedAmount = r.status === 'PAID' ? r.amount : 0;
     bill.status = r.status === 'PAID' ? 'paid' : 'pending';
     bill.paymentKind =
-      r.payment_kind === 'alert' || r.payment_kind === 'manual' ? r.payment_kind : undefined;
+      r.payment_kind === 'alert' ||
+      r.payment_kind === 'manual' ||
+      (r.method === 'credit' && r.payment_kind === 'cash')
+        ? r.payment_kind
+        : undefined;
     bill.paidAt = r.paid_at ?? undefined;
     bill.evidenceId = payments.find((p) => p.payment_id === r.payment_id)?.evidence_id;
     return bill;

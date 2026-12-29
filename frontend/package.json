@@ -10,6 +10,8 @@
     "preview": "npx vite preview",
     "test": "node src/engine/tests/economicEngine.test.ts && node src/engine/tests/economicEngineEdgeCases.test.ts && node src/engine/tests/liveEconomics.test.ts && node --test src/services/verification.test.ts",
     "typecheck": "tsc --noEmit",
+    "qa": "npm run lint && npm test && npm run build && node verify-browser.mjs",
+    "test:counter": "node --test counter.test.mjs",
     "test:shop": "node shop-smoke.mjs"
   },
   "dependencies": {
@@ -20,6 +22,7 @@
     "@emotion/react": "^11.13.3",
     "@fontsource-variable/geist": "^6.0.1",
     "@tesseract.js-data/eng": "^1.0.0",
+    "decimal.js": "10.6.0",
     "framer-motion": "^11.5.4",
     "idb": "^8.0.4",
     "lucide-react": "0.522.0",

@@ -35,3 +35,31 @@ The listener considers a limited set of bank and payment app packages and regist
 ## Optional USB development
 
 For locally running test services, configure the [frontend variables](frontend/README.md) before building and forward the relevant ports with `adb reverse tcp:8000 tcp:8000` and `adb reverse tcp:8203 tcp:8203`. The standalone build needs neither service.
+
+## Repeatable device tests
+
+Use a disposable Android 15 emulator with a current WebView. Run from
+`frontend/android` after the build. Install the debug app first. Open
+**Verify → Notification settings** and enable Vigil on the test emulator
+to exercise the delayed-credit test. Turn off emulator Wi-Fi and mobile data
+for the offline run. Use the emulator's serial from `adb devices`.
+
+```powershell
+$serial = 'emulator-5576'
+.\gradlew.bat :app:assembleDebugAndroidTest
+adb -s $serial install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb -s $serial shell am instrument -w -e disposable true com.vigil.merchant.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Expect six tests with no skips on the configured emulator. The suite opens
+the real app, creates synthetic shop records, checks Android Back, shares a
+generated payment image on launch and again while open, and exercises the
+sample payment and credit repayment flows. The shared image is removed after
+each test. The delayed-credit case supplies a parsed test alert to the
+in-memory window in the instrumentation process. It does not exercise a bank
+app or carrier. No test trigger ships in the merchant APK.
+
+The shop-writing scenarios require the disposable flag and an emulator.
+The delayed-credit scenario additionally requires notification access.
+Revoke it from Android settings after the test. Use the physical device
+walkthrough above before relying on device-specific alerts, speech or camera input.

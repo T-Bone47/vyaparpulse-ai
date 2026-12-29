@@ -47,6 +47,24 @@ class TestTeammateBackendQA(unittest.TestCase):
     def tearDown(self):
         self.db.close()
 
+    def test_cash_collection_is_scoped_to_credit_and_retry_safe(self):
+        for method in ("upi", "credit"):
+            row = self.client.post("/transactions", json={
+                "merchant_id":"qa-cash", "transaction_id":str(uuid4()), "customer_name":"Asha",
+                "method":method, "items":[{"name":"Tea","qty":0.5,"unitPrice":2.01}], "amount":1.01,
+            }).json()
+            receipt = settlement(row, "cash")
+            res = self.client.post("/payments/settle", json=receipt)
+            if method == "upi":
+                self.assertEqual(409, res.status_code)
+                continue
+            self.assertEqual(200, res.status_code)
+            self.assertEqual("cash", res.json()["matched_transaction"]["payment_kind"])
+            self.assertEqual("CASH", res.json()["payment"]["type"])
+            replay = self.client.post("/payments/settle", json=receipt)
+            self.assertEqual(res.json()["payment"], replay.json()["payment"])
+            self.assertEqual(409, self.client.post("/payments/settle", json=settlement(row, "cash")).status_code)
+
     def test_01_backend_health(self):
         res = self.client.get("/health")
         self.assertEqual(res.status_code, 200)
@@ -169,7 +187,7 @@ class TestTeammateBackendQA(unittest.TestCase):
         for field, value, status in [
             ("evidence_id", "abc", 422), ("amount", 0, 422), ("amount", -1, 422),
             ("amount", 40.001, 422), ("amount", 39.99, 409), ("merchant_id", "another", 404),
-            ("transaction_id", "unknown", 404), ("kind", "cash", 422),
+            ("transaction_id", "unknown", 404), ("kind", "cash", 409), ("kind", "unknown", 422),
         ]:
             self.settle({**payload, field: value}, status)
         self.settle(payload, 409)  # alert too far from bill

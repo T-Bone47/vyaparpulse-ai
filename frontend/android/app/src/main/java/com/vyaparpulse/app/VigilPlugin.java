@@ -104,9 +104,12 @@ public final class VigilPlugin extends Plugin {
         if (!Intent.ACTION_SEND.equals(intent.getAction()) || intent.getType() == null
             || !intent.getType().startsWith("image/")
             || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+        // A recreated Activity keeps the routing information but has no payload to replay.
+        if (!intent.hasExtra(Intent.EXTRA_STREAM) && intent.getClipData() == null) return;
         int id = ++shareId;
         pending.set(null);
-        getActivity().setIntent(new Intent(Intent.ACTION_MAIN));
+        // A warm share is transient. Preserve the original launch identity.
+        if (getActivity().getIntent() == intent) getActivity().setIntent(intent.cloneFilter());
         Uri stream;
         try {
             stream = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri.class);

@@ -1,3 +1,4 @@
+import { linePaise } from '../utils/money.ts';
 import { sakshamProducts, sakshamSupplierInvoices, teaDailyHistory } from '../data/sakshamDemoData.ts';
 import type { SakshamProduct, SupplierPriceRecord } from '../data/sakshamDemoData';
 import type { DailyDemandPoint, SupplierInvoiceType, Transaction } from '../types';
@@ -118,7 +119,7 @@ export function deriveEconomics(transactions: Transaction[], invoices: SupplierI
       movements.set(date, (movements.get(date) ?? 0) - item.qty);
       const point = ledger.days.get(date) ?? { date, quantity: 0, revenue: 0 };
       point.quantity += item.qty;
-      point.revenue += item.qty * item.unitPrice;
+      point.revenue += linePaise(item.qty, item.unitPrice) / 100;
       ledger.days.set(date, point);
       if (!priced.has(product.id) && item.unitPrice > 0) {
         product.sellingPrice = item.unitPrice;

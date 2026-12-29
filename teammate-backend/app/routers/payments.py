@@ -50,6 +50,8 @@ def settle(payload: schemas.Settlement, db: Session = Depends(get_db)):
             )
         raise HTTPException(409, "Bill already closed or evidence already used")
 
+    if payload.kind == "cash" and txn.method != "credit":
+        raise HTTPException(409, "Only a credit bill can receive a cash repayment")
     if txn.status != "PENDING":
         return replay_or_conflict()
     if payload.timestamp > utcnow() + timedelta(seconds=60):
@@ -63,7 +65,7 @@ def settle(payload: schemas.Settlement, db: Session = Depends(get_db)):
         raise HTTPException(409, "Manual confirmation predates the bill")
 
     payment = models.Payment(
-        merchant_id=merchant, type="CREDIT", amount=txn.amount, timestamp=payload.timestamp,
+        merchant_id=merchant, type="CASH" if payload.kind == "cash" else "CREDIT", amount=txn.amount, timestamp=payload.timestamp,
         kind=payload.kind, dedupe_key=payload.evidence_id, processed=True, matched=True,
     )
     db.add(payment)

@@ -11,6 +11,7 @@ final class CreditParser {
         "(?:[A-Z]{2}-)?([A-Z]{6})(?:-[ST])?", Pattern.CASE_INSENSITIVE);
     private static final Pattern NON_CREDIT = Pattern.compile(
         "\\b(?:debit(?:ed)?|sent|paid|spent|withdraw[n]?|transferred to|dr|pending|declined|failed|"
+        + "unsuccessful|on hold|expired|awaiting|disputed|could not|rejected|chargeback|"
         + "request(?:ed|s)?|collect|mandate|refund(?:ed)?|revers\\w*|cancel\\w*|cashback|otp|"
         + "not (?:yet )?(?:received|credited)|will be|to be|scheduled|processing)\\b");
     private static final Pattern INCOMING = Pattern.compile("\\b(?:credited|received)\\b");

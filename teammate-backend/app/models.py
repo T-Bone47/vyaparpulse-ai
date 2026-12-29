@@ -64,7 +64,7 @@ class Payment(Base):
 
     @property
     def evidence_id(self):
-        return self.dedupe_key if self.kind in ("alert", "manual") else None
+        return self.dedupe_key if self.kind in ("alert", "manual", "cash") else None
 
     processed = Column(Boolean, default=False)  # True once matched or explicitly skipped
     matched = Column(Boolean, default=False)    # True only if it produced a PAID transaction

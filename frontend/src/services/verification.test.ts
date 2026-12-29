@@ -59,3 +59,34 @@ test('manual and automatic checks use one opaque evidence ID', async () => {
   await assert.rejects(evidenceId('4821'));
   await assert.rejects(evidenceId('000000000000'));
 });
+
+test('reject negative payment states, truncated identifiers and split amounts', () => {
+  for (const bad of [
+    'Unsuccessful',
+    'Not paid',
+    'Payment request',
+    'Awaiting approval',
+    'Refund initiated',
+    'Payment expired',
+    'Cancelled',
+    'Canceled',
+    'Reversal',
+  ]) {
+    assert.equal(readClaim(text.replace('Paid', bad), now), null, bad);
+  }
+  for (const bad of [
+    text.replace('2,500.00', '2 500.00'),
+    text.replace('transaction ID', 'ID'),
+    text.replace('4821', '4821-9'),
+  ]) {
+    assert.equal(readClaim(bad, now), null, bad);
+  }
+});
+test('seconds and midnight are preserved when computing the credit window', () => {
+  assert.equal(readClaim(text.replace('6:42 pm', '6:42:59 pm'), now)?.time, claim.time + 59000);
+  assert.equal(
+    readClaim('₹25 at 23:59 UTR 123456789012', new Date(2026, 0, 1, 0, 1))?.time,
+    new Date(2025, 11, 31, 23, 59).getTime(),
+  );
+  assert.equal(readClaim(text.replace('6:42 pm', '6:42:99 pm'), now), null);
+});

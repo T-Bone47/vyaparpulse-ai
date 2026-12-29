@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { billTotal, validBill } from '../../utils/money';
+import type { DraftLine } from '../../services/saleDraft';
+import { useEffect, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { formatRupees } from '../../utils/format';
 import type { LineItem } from '../../types';
@@ -6,26 +8,32 @@ import { Button } from '../ui/Button';
 const blank = () => ({ name: '', qty: '1', unitPrice: '' });
 interface Props {
   initial: LineItem[];
+  pending?: DraftLine[];
+  onDraft: (customer: string, lines: DraftLine[]) => void;
   name: string;
   onReview: (name: string, items: LineItem[]) => void;
   onCancel: () => void;
 }
-export function ManualSaleForm({ initial, name, onReview, onCancel }: Props) {
+export function ManualSaleForm({ initial, pending, onDraft, name, onReview, onCancel }: Props) {
   const [customer, setCustomer] = useState(name);
-  const [lines, setLines] = useState(() =>
-    initial.length
-      ? initial.map((i) => ({ ...i, qty: String(i.qty), unitPrice: String(i.unitPrice) }))
-      : [blank()],
+  const [lines, setLines] = useState(
+    () =>
+      pending ??
+      (initial.length
+        ? initial.map((i) => ({ ...i, qty: String(i.qty), unitPrice: String(i.unitPrice) }))
+        : [blank()]),
   );
+  useEffect(() => {
+    if (customer || lines.length > 1 || lines[0].name || lines[0].unitPrice || lines[0].qty !== '1')
+      onDraft(customer, lines);
+  }, [customer, lines, onDraft]);
   const items = lines.map((i) => ({
     name: i.name.trim(),
     qty: Number(i.qty),
     unitPrice: Number(i.unitPrice),
   }));
-  const amount = items.reduce((n, i) => n + Math.round(i.qty * i.unitPrice * 100), 0) / 100;
-  const valid = items.every(
-    (i) => i.name && i.qty > 0 && i.unitPrice > 0 && Math.round(i.qty * i.unitPrice * 100) > 0,
-  );
+  const amount = billTotal(items);
+  const valid = validBill(items, amount);
   return (
     <form
       className="space-y-4"
@@ -113,7 +121,7 @@ export function ManualSaleForm({ initial, name, onReview, onCancel }: Props) {
         Add item
       </Button>
       <Button type="submit" block size="lg" disabled={!valid}>
-        Review bill · {formatRupees(amount)}
+        {amount > 1e12 ? 'Check amount' : 'Review bill · ' + formatRupees(amount)}
       </Button>
       <Button block variant="ghost" onClick={onCancel}>
         Cancel

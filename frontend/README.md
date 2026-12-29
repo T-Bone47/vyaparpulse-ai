@@ -20,7 +20,20 @@ VITE_VOICE_URL=http://127.0.0.1:8203
 
 Vite embeds these settings during builds. Remove local overrides when building the standalone demo. The ledger uses a single default merchant. Sales and confirmation metadata created with sync enabled wait locally for retry when disconnected. Voice mode can stream audio to the configured voice service, which stores drafts. Use test records only.
 
-## Checks
+## Standalone regression run
+
+With Chrome installed and service URLs unset, run the following in this directory.
+This lints, runs the engine and payment tests, builds the app, and tests the
+production bundle in fresh browser contexts. The preview server shuts down at
+the end of the run. Use an isolated test environment as the scripts enter
+synthetic sales.
+
+```powershell
+$env:CHROME_CHANNEL = 'chrome'
+npm run qa
+```
+
+## Individual checks
 
 Run these in a second terminal from this directory. Use installed Google Chrome as shown, or install the Playwright Chromium binary and omit the channel setting.
 
@@ -29,6 +42,7 @@ npm run lint
 npm test
 npm run build
 $env:CHROME_CHANNEL = 'chrome'
+npm run test:counter
 npm run test:shop
 ```
 

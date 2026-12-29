@@ -4,6 +4,15 @@ Vigil combines Vyapar Pulse billing and customer accounts, Saksham shop insights
 
 [Download the Android debug APK](https://github.com/T-Bone47/vyaparpulse-ai/raw/refs/heads/feature/vigil-prototype/app-debug.apk) · [Android setup and device checks](ANDROID_SETUP.md) · [Browser development and testing](frontend/README.md)
 
+See the [1.1 test report](docs/VIGIL_QA.md) for tested scenarios and remaining device checks.
+
+## What's new in 1.1
+
+- **Resume bill** restores an unfinished sale from this device. Use **Discard draft** to start fresh. One live draft is kept until you save or discard it. The demo uses separate records.
+- **Udhaar** requires a customer name or phone number. Open the pending bill, tap **Record cash repayment**, count the full payment and confirm. The receipt appears in **History**. A repayment closes the original sale without adding sales revenue again.
+- Fractional quantities use decimal arithmetic. Vigil rounds each line to the nearest paise, with half a paise rounded up.
+- Sharing a new screenshot on Android clears any previous bill selection. Check the customer, bill and amount before checking the credit. Android Back dismisses the shop sheet or returns to the previous screen.
+
 ## Show the payment check in a minute
 
 1. Open **Try the demo** on an empty home screen or **My shop → Open demo shop**. A banner identifies the sample shop. Its ledger is separate from your own.

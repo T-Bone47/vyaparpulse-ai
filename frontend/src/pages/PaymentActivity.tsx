@@ -6,7 +6,7 @@ export function PaymentActivity() {
   const { payments, reviewCount } = useApp();
   return (
     <div className="pb-8">
-      <AppBar title="Payment history" subtitle="Bank checks and credit alerts" />
+      <AppBar title="Payment history" subtitle="Bank checks and Udhaar repayments" />
       <div className="space-y-4 p-4">
         <Link className="v-secondary block text-center" to="/ledger?filter=pending">
           {reviewCount} pending · Review bills

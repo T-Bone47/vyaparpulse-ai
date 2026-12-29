@@ -23,7 +23,15 @@ export function BottomSheet({ open, onClose, title, subtitle, children }: Bottom
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    const onBack = (event:Event) => {
+      event.preventDefault();
+      onClose();
+    };
+    window.addEventListener('vigilBack', onBack, true);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('vigilBack', onBack, true);
+    };
   }, [open, onClose]);
 
   return (

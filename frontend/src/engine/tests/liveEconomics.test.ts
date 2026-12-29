@@ -65,4 +65,5 @@ assert.equal(parseInvoiceText('unreadable').lines.length, 0);
 assert.equal(ClientExtractor.extract('2 notebooks').ok, false);
 assert.equal(ClientExtractor.extract('3 notebooks for 40 rupees each').transaction?.amount, 120);
 assert.ok(deriveEconomics([], [], true).sakshamAnalyses.find(item => item.product.id === 'tea')?.stockout.isUrgent);
+assert.equal(parseInvoiceText('Tea 0.5 kg 2.01').grandTotal,1.01,'round half paise up on purchases');
 console.log('Live economics, OCR parsing and local answers passed.');

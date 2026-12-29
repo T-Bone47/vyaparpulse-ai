@@ -22,7 +22,7 @@ export interface Transaction {
   createdAt?: string;
   paidAt?:string;
   evidenceId?:string;
-  paymentKind?: 'manual'|'alert';
+  paymentKind?: 'manual'|'alert'|'cash';
   status: PaymentStatus;
   method: PaymentMethod;
   syncedOffline?: boolean;

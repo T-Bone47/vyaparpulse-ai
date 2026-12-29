@@ -1,3 +1,4 @@
+import { linePaise } from '../utils/money.ts';
 import type { SupplierInvoiceType } from '../types';
 import { localDay, unitKey } from './liveEconomics.ts';
 
@@ -28,7 +29,7 @@ export function parseInvoiceText(text = ''): SupplierInvoiceType {
     const quantity = Number(match[2]);
     const unit = unitKey(match[3] || 'unit');
     const unitPrice = Number(match[4]);
-    const totalAmount = roundPrice(quantity * unitPrice);
+    const totalAmount = linePaise(quantity,unitPrice) / 100;
     if (!Number.isFinite(totalAmount) || totalAmount <= 0) continue;
     lines.push({ productName, quantity, unit, unitPrice, totalAmount });
   }

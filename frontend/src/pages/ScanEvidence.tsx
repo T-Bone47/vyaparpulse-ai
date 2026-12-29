@@ -1,3 +1,4 @@
+import { linePaise } from '../utils/money.ts';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Camera, CheckCircle2, FileText, Loader2, Plus, X } from 'lucide-react';
@@ -67,7 +68,7 @@ export function ScanEvidence() {
     if (!invoice) return;
     const lines = [...invoice.lines];
     const line = { ...lines[index], ...patch };
-    lines[index] = { ...line, totalAmount: roundPrice(line.quantity * line.unitPrice) };
+    lines[index] = { ...line, totalAmount: linePaise(line.quantity, line.unitPrice) / 100 };
     setInvoice({ ...invoice, lines });
     setMessage('');
   }

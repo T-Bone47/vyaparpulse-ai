@@ -82,6 +82,18 @@ function Shell({ share, setShare }: { share?: SharedImage; setShare: (s?: Shared
     if (location.pathname !== '/verify') setShare(undefined);
   }, [location.pathname]);
 
+  React.useEffect(() => {
+    if (!native) return;
+    const back = (event: Event) => {
+      if (event.defaultPrevented || location.pathname === '/') return;
+      event.preventDefault();
+      if (window.history.state?.idx > 0) navigate(-1);
+      else navigate('/', { replace: true });
+    };
+    window.addEventListener('vigilBack', back);
+    return () => window.removeEventListener('vigilBack', back);
+  }, [location.pathname, navigate]);
+
   const scrollRef = React.useRef<HTMLElement | null>(null);
 
   // Each screen should start at the top, like a native app.

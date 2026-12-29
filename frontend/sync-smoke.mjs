@@ -57,6 +57,12 @@ try {
     }
     await syncLedger(client, 'two');
     const snapshot = await loadLedger('two');
+    const udhaar = bill('credit');
+    const receipt = 'c'.repeat(64);
+    await updateLedger('two', (l) =>
+      applySettlement({ ...l, bills: [udhaar, ...l.bills] }, udhaar.id, receipt, 'cash', now),
+    );
+    await syncLedger(client, 'two');
     await syncLedger(client, 'fresh');
     const fresh = await loadLedger('fresh');
     const replay = await Promise.allSettled(
@@ -80,6 +86,8 @@ try {
       lines: fresh.bills.find((t) => t.id === a.id)?.items.length,
       waiting: snapshot.bills.filter((t) => t.syncedOffline).length,
       restored: fresh.used.includes(token),
+      repayment: fresh.bills.find((t) => t.id === udhaar.id)?.paymentKind,
+      receipt: fresh.bills.find((t) => t.id === udhaar.id)?.evidenceId,
       replay: replay.filter((r) => r.status === 'rejected').length,
       won: race.filter((r) => r.status === 'fulfilled').length,
     };
@@ -92,6 +100,8 @@ try {
     lines: 2,
     waiting: 0,
     restored: true,
+    repayment: 'cash',
+    receipt: 'c'.repeat(64),
     replay: 2,
     won: 1,
   });

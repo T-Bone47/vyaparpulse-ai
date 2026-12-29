@@ -1,3 +1,4 @@
+import { linePaise } from '../utils/money.ts';
 import { Link, useParams } from 'react-router-dom';
 import { useApp } from '../contexts/AppContext';
 import { AppBar } from '../components/shell/AppBar';
@@ -26,7 +27,7 @@ export function PaymentReview() {
                     <span className="min-w-0 break-words">
                       {i.qty} × {i.name}
                     </span>
-                    <span>{formatRupees(i.qty * i.unitPrice)}</span>
+                    <span>{formatRupees(linePaise(i.qty, i.unitPrice) / 100)}</span>
                   </li>
                 ))}
               </ul>
@@ -37,11 +38,13 @@ export function PaymentReview() {
                 <p className="font-semibold text-vp-paid">
                   {bill.method === 'cash'
                     ? 'Cash received'
-                    : bill.paymentKind === 'alert'
-                      ? 'Credit alert matched'
-                      : bill.paymentKind === 'manual'
-                        ? 'Manually confirmed'
-                        : 'Paid'}
+                    : bill.paymentKind === 'cash'
+                      ? 'Udhaar paid in cash'
+                      : bill.paymentKind === 'alert'
+                        ? 'Credit alert matched'
+                        : bill.paymentKind === 'manual'
+                          ? 'Manually confirmed'
+                          : 'Paid'}
                 </p>
               ) : (
                 <p className="text-vp-pending">Pending collection</p>

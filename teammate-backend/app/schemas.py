@@ -110,7 +110,7 @@ class Settlement(BaseModel):
     amount: Money
     timestamp: UtcTime
     evidence_id: Annotated[str, StringConstraints(pattern=r"^[0-9a-fA-F]{64}$", to_lower=True)]
-    kind: Literal["alert", "manual"]
+    kind: Literal["alert", "manual", "cash"]
 
 
 class PaymentOut(BaseModel):

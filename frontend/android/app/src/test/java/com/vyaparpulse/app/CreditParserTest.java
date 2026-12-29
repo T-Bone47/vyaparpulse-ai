@@ -97,4 +97,10 @@ public class CreditParserTest {
         window.add(CreditParser.parse("SBI", ALERT, NOW), NOW);
         assertTrue(window.snapshot(NOW).isEmpty());
     }
+
+    @Test public void rejectsNonSettledAndReversedAlerts() {
+        for (String state : new String[]{"unsuccessful", "on hold", "expired", "awaiting approval", "disputed", "could not be processed", "rejected", "chargeback"}) {
+            assertNull(state, CreditParser.parse("SBI", ALERT + " " + state, NOW));
+        }
+    }
 }

@@ -21,7 +21,7 @@ export function TransactionRow({ txn, onOpen, showDay = false }: TransactionRowP
   txn.status === 'pending' ?
   `${formatRupees(due)} to collect` :
   txn.status === 'paid' ?
-  txn.paymentKind === 'alert' ? 'alert matched' : txn.paymentKind === 'manual' ? 'manual check' : txn.method==='cash' ? 'cash' : 'received' :
+  txn.paymentKind === 'alert' ? 'alert matched' : txn.paymentKind === 'manual' ? 'manual check' : txn.paymentKind==='cash'?'cash repayment':txn.method==='cash' ? 'cash' : 'received' :
   'sale unclear';
 
   const Wrapper = onOpen ? 'button' : 'div';

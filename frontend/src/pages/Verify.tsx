@@ -22,13 +22,16 @@ export function Verify({ share, clearShare }: Props) {
   const [access, setAccess] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [manual, setManual] = useState(false);
+  const [confirmation, setConfirmation] = useState<'cash' | 'manual' | null>(null);
   const [reference, setReference] = useState('');
+  const manualRef = reference.trim().replace(/^(\d{4})[ -](\d{4})[ -](\d{4})$/, '$1$2$3');
+  const validReference = /^(?!0{12}$)\d{12}$/.test(manualRef);
   const [success, setSuccess] = useState<{
     title: string;
     detail: string;
     amount: number;
     token: string;
+    cash: boolean;
     billId: string;
   } | null>(null);
   const locked = useRef(false);
@@ -64,7 +67,7 @@ export function Verify({ share, clearShare }: Props) {
     setClaim(null);
     setMessage('');
     setSuccess(null);
-    setManual(false);
+    setConfirmation(null);
     setReference('');
   }
   function receive(text: string) {
@@ -78,6 +81,8 @@ export function Verify({ share, clearShare }: Props) {
   }
   useEffect(() => {
     if (!share) return;
+    // A system share can be a different customer even if the amount matches.
+    select('');
     scanVersion.current++;
     setBusy(false);
     receive(share.text ?? '');
@@ -98,20 +103,34 @@ export function Verify({ share, clearShare }: Props) {
       if (version === scanVersion.current) setBusy(false);
     }
   }
-  async function check(isManual = false) {
-    if (locked.current || busy || !bill || (!claim && !isManual)) return;
+  async function check(kind: 'cash' | 'manual' | 'alert' = 'alert') {
+    if (
+      locked.current ||
+      busy ||
+      !bill ||
+      (!claim && kind === 'alert') ||
+      (kind === 'cash' && bill.method !== 'credit')
+    )
+      return;
     locked.current = true;
     setBusy(true);
     setMessage('');
     try {
-      const token = await evidenceId(isManual ? reference : claim!.reference);
+      // Cash has a unique receipt ID for idempotent retries and no bank reference.
+      const token =
+        kind === 'cash'
+          ? Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) =>
+              byte.toString(16).padStart(2, '0'),
+            ).join('')
+          : await evidenceId(kind === 'manual' ? manualRef : claim!.reference);
       if (used.includes(token)) {
         setMessage('Already used. This credit is linked to another bill.');
         return;
       }
       let time = Date.now(),
-        source = 'Confirmed by you in the bank app';
-      if (!isManual) {
+        source =
+          kind === 'cash' ? bill.name + ' · Udhaar paid in cash' : 'Confirmed by you in the bank app';
+      if (kind === 'alert') {
         if (!demo && !native) {
           setMessage(
             'No matching credit can be checked in the browser. Use the Android app or confirm in your bank app.',
@@ -142,18 +161,24 @@ export function Verify({ share, clearShare }: Props) {
         source = match.source + ' · ref ending ' + match.reference.slice(-4);
         time = match.time;
       }
-      await settle(bill.id, token, isManual ? 'manual' : 'alert', time, bill.amount);
+      await settle(bill.id, token, kind, time, bill.amount);
       document.querySelector('main')?.scrollTo(0, 0);
       setSuccess({
         token,
         billId: bill.id,
-        title: isManual ? 'Manual confirmation' : 'Credit alert matched',
+        cash: kind === 'cash',
+        title:
+          kind === 'cash'
+            ? 'Cash repayment recorded'
+            : kind === 'manual'
+              ? 'Manual confirmation'
+              : 'Credit alert matched',
         amount: bill.amount,
         detail: bill.ref + ' · ' + source,
       });
       setClaim(null);
       setReference('');
-      setManual(false);
+      setConfirmation(null);
       select('');
     } catch (e) {
       setMessage(
@@ -190,7 +215,9 @@ export function Verify({ share, clearShare }: Props) {
               </p>
             ))}
             <p className="text-sm text-vp-ink-2">
-              For large payments, confirm the balance in your bank app.
+              {success.cash
+                ? 'The bill is closed. This repayment does not create a new sale.'
+                : 'For large payments, confirm the balance in your bank app.'}
             </p>
             <Button block onClick={() => navigate('/ledger')}>
               View ledger
@@ -201,67 +228,69 @@ export function Verify({ share, clearShare }: Props) {
           </section>
         ) : (
           <>
-            <section className="v-panel space-y-3">
-              <h2 className="font-bold">Payment screenshot</h2>
-              {claim ? (
-                <div>
-                  <strong className="text-3xl">{formatRupees(claim.paise / 100)}</strong>
-                  <p className="mt-1 text-sm">
-                    Ref ending · {claim.reference.slice(-4)} &nbsp;{' '}
-                    {new Date(claim.time).toLocaleString('en-IN')}
-                  </p>
-                </div>
-              ) : (
-                <p className="text-sm text-vp-ink-2">
-                  Choose a screenshot or share it to Vigil on Android. We read the amount, time and UPI
-                  reference on this device.
-                </p>
-              )}
-              <input
-                hidden
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                ref={file}
-                onChange={(e) => {
-                  const img = e.target.files?.[0];
-                  if (img) void scan(img);
-                  e.target.value = '';
-                }}
-              />
-              <Button
-                block
-                variant="secondary"
-                icon={<ImagePlus size={19} />}
-                disabled={busy}
-                onClick={() => file.current?.click()}
-              >
-                {claim ? 'Replace screenshot' : 'Choose screenshot'}
-              </Button>
-              {demo && (
-                <div className="space-y-2">
-                  <p className="text-sm">Sample credit · ₹2,500 · ref ending 4821</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    {[true, false].map((ok) => (
-                      <button
-                        className="v-secondary"
-                        key={String(ok)}
-                        disabled={busy}
-                        onClick={() =>
-                          receive(
-                            'Paid ₹2,500 at ' +
-                              new Date().toTimeString().slice(0, 5) +
-                              ' UPI Ref ' +
-                              (ok ? sampleReference : '612345679991'),
-                          )
-                        }
-                      >
-                        {ok ? 'Same ref' : 'Wrong ref'}
-                      </button>
-                    ))}
+            {bill?.method !== 'credit' && (
+              <section className="v-panel space-y-3">
+                <h2 className="font-bold">Payment screenshot</h2>
+                {claim ? (
+                  <div>
+                    <strong className="text-3xl">{formatRupees(claim.paise / 100)}</strong>
+                    <p className="mt-1 text-sm">
+                      Ref ending · {claim.reference.slice(-4)} &nbsp;{' '}
+                      {new Date(claim.time).toLocaleString('en-IN')}
+                    </p>
                   </div>
-                </div>
-              )}
-            </section>
+                ) : (
+                  <p className="text-sm text-vp-ink-2">
+                    Choose a screenshot or share it to Vigil on Android. We read the amount, time and UPI
+                    reference on this device.
+                  </p>
+                )}
+                <input
+                  hidden
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  ref={file}
+                  onChange={(e) => {
+                    const img = e.target.files?.[0];
+                    if (img) void scan(img);
+                    e.target.value = '';
+                  }}
+                />
+                <Button
+                  block
+                  variant="secondary"
+                  icon={<ImagePlus size={19} />}
+                  disabled={busy}
+                  onClick={() => file.current?.click()}
+                >
+                  {claim ? 'Replace screenshot' : 'Choose screenshot'}
+                </Button>
+                {demo && (
+                  <div className="space-y-2">
+                    <p className="text-sm">Sample credit · ₹2,500 · ref ending 4821</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {[true, false].map((ok) => (
+                        <button
+                          className="v-secondary"
+                          key={String(ok)}
+                          disabled={busy}
+                          onClick={() =>
+                            receive(
+                              'Paid ₹2,500 at ' +
+                                new Date().toTimeString().slice(0, 5) +
+                                ' UPI Ref ' +
+                                (ok ? sampleReference : '612345679991'),
+                            )
+                          }
+                        >
+                          {ok ? 'Same ref' : 'Wrong ref'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </section>
+            )}
             <section className="space-y-2">
               {pending.length ? (
                 <label className="v-label">
@@ -274,7 +303,7 @@ export function Verify({ share, clearShare }: Props) {
                       select(e.target.value);
                       setMessage('');
                       setReference('');
-                      setManual(false);
+                      setConfirmation(null);
                     }}
                   >
                     <option value="">Select a bill</option>
@@ -320,7 +349,7 @@ export function Verify({ share, clearShare }: Props) {
                 </p>
               </>
             )}
-            {!demo && (
+            {!demo && bill?.method !== 'credit' && (
               <section className="v-panel space-y-2">
                 <h3 className="flex items-center gap-2 font-semibold">
                   <Bell size={18} />{' '}
@@ -350,18 +379,46 @@ export function Verify({ share, clearShare }: Props) {
               </section>
             )}
             {bill &&
-              (!manual ? (
-                <Button
-                  block
-                  variant="secondary"
-                  disabled={busy}
-                  onClick={() => {
-                    setMessage('');
-                    setManual(true);
-                  }}
-                >
-                  I checked my bank app
-                </Button>
+              (confirmation === 'cash' ? (
+                <div className="v-panel space-y-3">
+                  <p>
+                    Have you received {formatRupees(bill.amount)} in cash from{' '}
+                    <strong>{bill.name}</strong> for {bill.ref}? Confirm only after counting the full
+                    amount.
+                  </p>
+                  <Button block disabled={busy} onClick={() => check('cash')}>
+                    Confirm cash · {formatRupees(bill.amount)}
+                  </Button>
+                  <Button block disabled={busy} variant="ghost" onClick={() => setConfirmation(null)}>
+                    Keep pending
+                  </Button>
+                </div>
+              ) : !confirmation ? (
+                <>
+                  {bill.method === 'credit' && (
+                    <Button
+                      block
+                      disabled={busy}
+                      onClick={() => {
+                        setMessage('');
+                        setConfirmation('cash');
+                      }}
+                    >
+                      Record cash repayment
+                    </Button>
+                  )}
+                  <Button
+                    block
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => {
+                      setMessage('');
+                      setConfirmation('manual');
+                    }}
+                  >
+                    I checked my bank app
+                  </Button>
+                </>
               ) : (
                 <div className="v-panel space-y-3">
                   <p className="text-sm">
@@ -375,22 +432,27 @@ export function Verify({ share, clearShare }: Props) {
                       type="text"
                       inputMode="numeric"
                       autoComplete="off"
-                      maxLength={12}
+                      aria-invalid={!!reference && !validReference}
                       value={reference}
                       onChange={(e) => {
                         setMessage('');
-                        setReference(e.target.value.replace(/\D/g, ''));
+                        setReference(e.target.value);
                       }}
                     />
                   </label>
-                  <Button block disabled={busy || reference.length !== 12} onClick={() => check(true)}>
+                  {reference && !validReference && (
+                    <p role="alert" className="text-sm text-vp-pending">
+                      Use all 12 digits of the reference. Check the number in your bank app.
+                    </p>
+                  )}
+                  <Button block disabled={busy || !validReference} onClick={() => check('manual')}>
                     Confirm manually · {formatRupees(bill.amount)}
                   </Button>
                   <Button
                     block
                     variant="ghost"
                     onClick={() => {
-                      setManual(false);
+                      setConfirmation(null);
                       setReference('');
                     }}
                   >

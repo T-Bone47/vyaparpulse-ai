@@ -1,3 +1,5 @@
+import { billTotal, anonymous } from '../utils/money';
+import { readDraft, saveDraft, forgetDraft, type DraftLine } from '../services/saleDraft';
 import { native, vigil } from '../services/recognition';
 import { ClientExtractor } from '../engine/clientExtractor';
 import React from 'react';
@@ -35,6 +37,32 @@ export function RecordSale() {
   const [customerName, setCustomerName] = React.useState<string | null>(null);
   const [ambiguous, setAmbiguous] = React.useState(true);
   const [method, setMethod] = React.useState<PaymentMethod>('upi');
+  const [resume, setResume] = React.useState(() => (mode === 'live' ? readDraft() : null));
+  const [pending, setPending] = React.useState<DraftLine[]>();
+  const [draftError, setDraftError] = React.useState(false);
+  const [billId, setBillId] = React.useState<string>(() => crypto.randomUUID());
+  const remember = React.useCallback(
+    (customer: string, lines: DraftLine[]) => {
+      if (mode === 'live') setDraftError(!saveDraft({ id: billId, customer, lines, method }));
+    },
+    [billId, method, mode],
+  );
+  React.useEffect(() => {
+    if (phase === 'review')
+      remember(
+        customerName ?? '',
+        items.map((i) => ({ name: i.name, qty: String(i.qty), unitPrice: String(i.unitPrice) })),
+      );
+  }, [phase, customerName, items, remember]);
+  React.useEffect(() => {
+    if (resume && transactions.some((t) => t.id === resume.id)) {
+      forgetDraft(resume.id);
+      setResume(null);
+    }
+  }, [transactions, resume]);
+  React.useEffect(() => {
+    document.querySelector('main')?.scrollTo(0, 0);
+  }, [phase]);
   const [saved, setSaved] = React.useState<Transaction | null>(null);
   const [voiceConfidence, setVoiceConfidence] = React.useState<number | null>(null);
   const [voiceError, setVoiceError] = React.useState<string | null>(null);
@@ -64,7 +92,7 @@ export function RecordSale() {
     [],
   );
 
-  const total = items.reduce((s, i) => s + Math.round(i.qty * i.unitPrice * 100), 0) / 100;
+  const total = billTotal(items);
 
   // --- DEMO MODE: unchanged from before this integration ---
   const startListeningDemo = () => {
@@ -220,19 +248,26 @@ export function RecordSale() {
   const saving = React.useRef(false);
   const [saveError, setSaveError] = React.useState('');
   const confirm = async () => {
-    if (saving.current) return;
+    if (saving.current || (method === 'credit' && anonymous(customerName))) return;
     saving.current = true;
     setSaveError('');
     try {
       const sale = await addSale({
+        id: billId,
         customerName: customerName ?? 'Walk-in customer',
         items,
         method,
         source: transcript ? 'voice' : 'manual',
       });
+      if (mode === 'live') forgetDraft(billId);
+      setDraftError(false);
       setSaved(sale);
       setPhase('saved');
-    } catch {
+    } catch (err) {
+      if (err instanceof Error && err.message === 'Bill already saved') {
+        setSaveError('This bill was already saved. Check the ledger.');
+        return;
+      }
       setSaveError('Could not save the bill. Check storage and prices, then retry.');
     } finally {
       saving.current = false;
@@ -240,6 +275,11 @@ export function RecordSale() {
   };
 
   const reset = () => {
+    if (mode === 'live') forgetDraft(billId);
+    setPending(undefined);
+    setBillId(crypto.randomUUID());
+    setDraftError(false);
+    setSaveError('');
     setPhase('idle');
     setTranscript('');
     setCustomerName(null);
@@ -267,7 +307,49 @@ export function RecordSale() {
       />
 
       <div className="px-4 pt-4">
-        {phase === 'idle' || phase === 'listening' || phase === 'parsing' ? (
+        {draftError && (
+          <p role="alert" className="mb-3 text-sm text-vp-pending">
+            Could not update the draft. Check device storage or other open tabs before leaving this
+            screen.
+          </p>
+        )}
+        {resume ? (
+          <section className="v-panel space-y-3">
+            <h2 className="text-lg font-bold">Unfinished sale</h2>
+            <p className="break-words">
+              {resume.customer || 'Walk-in customer'} ·{' '}
+              {resume.lines.map((l) => l.name || 'Unfinished item').join(', ')}
+            </p>
+            <p className="text-sm text-vp-ink-2">
+              This draft is saved on this device. Review it before adding it to the ledger.
+            </p>
+            <Button
+              block
+              onClick={() => {
+                setBillId(resume.id);
+                setMethod(resume.method);
+                setCustomerName(resume.customer);
+                setPending(resume.lines);
+                setResume(null);
+                setPhase('manual');
+              }}
+            >
+              Resume bill
+            </Button>
+            <Button
+              variant="secondary"
+              block
+              onClick={() => {
+                if (forgetDraft(resume.id)) {
+                  setResume(null);
+                  setDraftError(false);
+                } else setDraftError(true);
+              }}
+            >
+              Discard draft
+            </Button>
+          </section>
+        ) : phase === 'idle' || phase === 'listening' || phase === 'parsing' ? (
           <div className="space-y-4">
             <VoiceCapture
               phase={phase}
@@ -322,9 +404,12 @@ export function RecordSale() {
         {phase === 'manual' ? (
           <ManualSaleForm
             initial={items}
+            pending={pending}
+            onDraft={remember}
             name={customerName ?? ''}
-            onCancel={() => setPhase('idle')}
+            onCancel={reset}
             onReview={(name, picked) => {
+              setPending(undefined);
               setItems(picked);
               setVoiceConfidence(null);
               setCustomerName(name);

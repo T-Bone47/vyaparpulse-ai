@@ -1,0 +1,233 @@
+package com.vyaparpulse.app;
+
+import static org.junit.Assert.*;
+
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.net.Uri;
+import android.os.SystemClock;
+import android.provider.MediaStore;
+import android.view.KeyEvent;
+import androidx.test.core.app.ActivityScenario;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.filters.SdkSuppress;
+import androidx.test.platform.app.InstrumentationRegistry;
+import java.io.OutputStream;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import org.json.JSONObject;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+/** Run on a disposable device. Uses the installed WebView and the real Capacitor bridge. */
+@RunWith(AndroidJUnit4.class)
+public class VigilDeviceTest {
+    private static String evaluate(ActivityScenario<MainActivity> scenario, String script) throws Exception {
+        ArrayBlockingQueue<String> result = new ArrayBlockingQueue<>(1);
+        scenario.onActivity(a -> a.getBridge().getWebView().evaluateJavascript(script, result::offer));
+        String value = result.poll(5, TimeUnit.SECONDS);
+        assertNotNull("No WebView response", value);
+        return value;
+    }
+
+    private static void waitFor(ActivityScenario<MainActivity> scenario, String condition) throws Exception {
+        long deadline = SystemClock.elapsedRealtime() + 20000;
+        do {
+            if ("true".equals(evaluate(scenario, "Boolean(" + condition + ")"))) return;
+            SystemClock.sleep(150);
+        } while (SystemClock.elapsedRealtime() < deadline);
+        fail("Missing " + condition + " on " + evaluate(scenario, "location.pathname"));
+    }
+
+    private static void see(ActivityScenario<MainActivity> scenario, String label) throws Exception {
+        waitFor(scenario, "document.body?.innerText.includes(" + JSONObject.quote(label) + ")");
+    }
+
+    private static void tap(ActivityScenario<MainActivity> scenario, String label) throws Exception {
+        String element = "Array.from(document.querySelectorAll('button,a')).find(el=>el.innerText.trim()==="
+            + JSONObject.quote(label) + " && !el.disabled)";
+        waitFor(scenario, element);
+        evaluate(scenario, element + ".click()");
+    }
+
+    @Test public void samplePaymentMismatchMatchAndReplay() throws Exception {
+        try (ActivityScenario<MainActivity> s = ActivityScenario.launch(MainActivity.class)) {
+            tap(s, "My shop");
+            tap(s, "Open demo shop");
+            tap(s, "Verify");
+            tap(s, "Wrong ref");
+            String selectFirst = "(()=>{const b=document.querySelector('select');b.selectedIndex=1;"
+                + "b.dispatchEvent(new Event('change',{bubbles:true}));})()";
+            evaluate(s, selectFirst);
+            tap(s, "Check credit alert");
+            see(s, "No matching credit");
+            tap(s, "Same ref");
+            tap(s, "Check credit alert");
+            see(s, "Credit alert matched");
+            tap(s, "Check another bill");
+            tap(s, "Same ref");
+            evaluate(s, selectFirst);
+            tap(s, "Check credit alert");
+            see(s, "Already used");
+            tap(s, "Exit demo");
+            see(s, "My shop");
+        }
+    }
+
+    @Test public void systemBackReturnsToShopAndDismissesSheet() throws Exception {
+        try (ActivityScenario<MainActivity> s = ActivityScenario.launch(MainActivity.class)) {
+            tap(s, "Sell");
+            see(s, "Enter manually");
+            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+            tap(s, "My shop");
+            see(s, "Open demo shop");
+            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+            waitFor(s, "!document.querySelector('[role=dialog]')");
+            see(s, "My shop");
+        }
+    }
+
+    private static void fill(ActivityScenario<MainActivity> s, int index, String value) throws Exception {
+        String input = "document.querySelectorAll('form input')[" + index + "]";
+        waitFor(s, input);
+        evaluate(s, "(()=>{const el=" + input + ";Object.getOwnPropertyDescriptor("
+            + "HTMLInputElement.prototype,'value').set.call(el," + JSONObject.quote(value)
+            + ");el.dispatchEvent(new Event('input',{bubbles:true}));})()");
+    }
+
+    private static void requireTestShop() {
+        // This scenario writes a synthetic shop bill, so require an isolated emulator.
+        org.junit.Assume.assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("disposable"))
+            && (android.os.Build.FINGERPRINT.contains("generic") || android.os.Build.MODEL.contains("sdk")));
+    }
+
+    @Test public void interruptedSaleAndUdhaarCashReceipt() throws Exception {
+        requireTestShop();
+        String buyer = "QA " + System.currentTimeMillis();
+        try (ActivityScenario<MainActivity> s = ActivityScenario.launch(MainActivity.class)) {
+            tap(s, "Sell");
+            tap(s, "Enter manually");
+            fill(s, 0, buyer);
+            fill(s, 1, "Tea");
+            fill(s, 2, "0.5");
+            fill(s, 3, "2.01");
+            see(s, "Review bill · ₹1.01");
+        }
+        try (ActivityScenario<MainActivity> s = ActivityScenario.launch(MainActivity.class)) {
+            tap(s, "Sell");
+            see(s, buyer);
+            tap(s, "Resume bill");
+            tap(s, "Review bill · ₹1.01");
+            evaluate(s, "Array.from(document.querySelectorAll('button')).find(b=>b.innerText.includes('Udhaar')).click()");
+            tap(s, "Confirm sale · ₹1.01");
+            see(s, "Sale recorded");
+            tap(s, "Check payment");
+            tap(s, "Record cash repayment");
+            see(s, buyer);
+            tap(s, "Confirm cash · ₹1.01");
+            see(s, "Cash repayment recorded");
+        }
+        try (ActivityScenario<MainActivity> s = ActivityScenario.launch(MainActivity.class)) {
+            tap(s, "Verify");
+            tap(s, "History");
+            see(s, buyer);
+            see(s, "Cash repayment");
+        }
+    }
+
+    @Test @SdkSuppress(minSdkVersion = 29)
+    public void incomingImageRunsLocalOcrAtLaunchAndWhileOpen() throws Exception {
+        Context ctx = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        withImage(ctx, "123456789012", send -> {
+            // ActivityScenario adds CLEAR_TASK to its input. Keep the warm-share intent separate.
+            try (ActivityScenario<MainActivity> s = ActivityScenario.launch(new Intent(send))) {
+                see(s, "Ref ending · 9012");
+                see(s, "₹2,500");
+                tap(s, "Home");
+                see(s, "My shop");
+                ctx.startActivity(send);
+                see(s, "Ref ending · 9012");
+                see(s, "₹2,500");
+            }
+        });
+    }
+
+    @Test @SdkSuppress(minSdkVersion = 29)
+    public void newShareRequiresExplicitBillAndDelayedCreditCanBeRetried() throws Exception {
+        requireTestShop();
+        Context ctx = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        org.junit.Assume.assumeTrue(CreditListener.enabled(ctx));
+        String reference = Long.toString(System.currentTimeMillis()).substring(1);
+        String customer = "Merchant QA " + reference;
+        try (ActivityScenario<MainActivity> s = ActivityScenario.launch(MainActivity.class)) {
+            tap(s, "Sell");
+            tap(s, "Enter manually");
+            fill(s, 0, customer);
+            fill(s, 1, "Rice");
+            fill(s, 3, "2500");
+            tap(s, "Review bill · ₹2,500");
+            tap(s, "Confirm sale · ₹2,500");
+            tap(s, "Check payment");
+            see(s, "Notification access on");
+            waitFor(s, "document.querySelector('select')?.value");
+            withImage(ctx, reference, send -> {
+                ctx.startActivity(send);
+                see(s, "Ref ending · " + reference.substring(8));
+                assertEquals("Fresh share must not inherit the previously selected bill", "true",
+                    evaluate(s, "document.querySelector('select').value===''"));
+                evaluate(s, "(()=>{const el=document.querySelector('select');"
+                    + "el.value=Array.from(el.options).find(o=>o.text.includes(" + JSONObject.quote(customer)
+                    + ")).value;el.dispatchEvent(new Event('change',{bubbles:true}));})()");
+                tap(s, "Check credit alert");
+                see(s, "No matching credit");
+                // Synthetic parser input in the test process only. This does not post a notification.
+                long now = System.currentTimeMillis();
+                CreditListener.credits.add(CreditParser.parse("Test fixture",
+                    "INR 2500 credited via UPI Ref " + reference, now), now);
+                tap(s, "Check again");
+                see(s, "Credit alert matched");
+                see(s, "Test fixture");
+            });
+        } finally {
+            CreditListener.credits.clear();
+        }
+    }
+
+    private interface ShareTest { void run(Intent send) throws Exception; }
+
+    private static void withImage(Context ctx, String reference, ShareTest test) throws Exception {
+        ContentResolver resolver = ctx.getContentResolver();
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Images.Media.DISPLAY_NAME, "vigil-test-" + System.nanoTime() + ".png");
+        values.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
+        values.put(MediaStore.Images.Media.IS_PENDING, 1);
+        Uri uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+        assertNotNull(uri);
+        try {
+            Bitmap image = Bitmap.createBitmap(1000, 400, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(image);
+            canvas.drawColor(Color.WHITE);
+            Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
+            ink.setTextSize(58);
+            canvas.drawText("INR 2,500.00", 40, 100, ink);
+            canvas.drawText("UPI Ref " + reference, 40, 210, ink);
+            canvas.drawText("Paid at " + new java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(new java.util.Date()), 40, 320, ink);
+            try (OutputStream stream = resolver.openOutputStream(uri)) {
+                assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, stream));
+            }
+            image.recycle();
+            Intent send = new Intent(ctx, MainActivity.class).setAction(Intent.ACTION_SEND)
+                .setType("image/png").putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            test.run(send);
+        } finally {
+            resolver.delete(uri, null, null);
+        }
+    }
+}

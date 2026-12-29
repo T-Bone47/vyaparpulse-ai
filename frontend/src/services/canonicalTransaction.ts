@@ -72,5 +72,5 @@ export interface BackendTransactionOut extends BackendTransactionCreate {
   status: string;
   paid_at?: string;
   payment_id?: string;
-  payment_kind?: 'manual' | 'alert';
+  payment_kind?: 'manual' | 'alert' | 'cash';
 }

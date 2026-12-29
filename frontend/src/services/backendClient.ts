@@ -147,7 +147,7 @@ export class BackendApiClient {
     transaction_id: string;
     amount: number;
     timestamp: string;
-    kind: 'manual' | 'alert';
+    kind: 'manual' | 'alert' | 'cash';
     evidence_id: string;
   }): Promise<BackendPaymentResult> {
     return this.request('/payments/settle', {

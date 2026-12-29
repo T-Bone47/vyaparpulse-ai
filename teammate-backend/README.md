@@ -78,7 +78,11 @@ returns HTTP 404. Invalid fields return HTTP 422.
 
 An alert can settle only a UPI bill within the configured window. The server
 compares the original event times so delayed sync works. A manual confirmation
-can close an older pending bill after merchant review. The server allows
+can close an older pending bill after merchant review. For a full cash repayment
+against an Udhaar bill, use `kind` equal to `cash` and a random 32-byte receipt ID
+encoded as 64 hex digits in `evidence_id`. Reuse that ID on retry. This receipt
+has no bank reference. A cash repayment on a UPI bill returns HTTP 409.
+The server allows
 60 seconds of clock skew for future timestamps. Legacy payment submission,
 raw text submission and manual linking return HTTP 410.
 

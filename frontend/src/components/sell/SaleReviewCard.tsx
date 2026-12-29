@@ -1,3 +1,4 @@
+import { anonymous, linePaise, validBill } from '../../utils/money';
 import { CheckCircle2, HelpCircle, Mic, Pencil } from 'lucide-react';
 import { Surface } from '../ui/Surface';
 import { Button } from '../ui/Button';
@@ -20,15 +21,15 @@ interface SaleReviewCardProps {
   onRecordAgain: () => void;
 }
 
-const methods: {value: PaymentMethod;label: string;hint: string;}[] = [
-{ value: 'upi', label: 'UPI', hint: 'Awaiting payment' },
-{ value: 'cash', label: 'Cash', hint: 'Paid now' },
-{ value: 'credit', label: 'Udhaar', hint: 'Pay later' }];
+const methods: { value: PaymentMethod; label: string; hint: string }[] = [
+  { value: 'upi', label: 'UPI', hint: 'Awaiting payment' },
+  { value: 'cash', label: 'Cash', hint: 'Paid now' },
+  { value: 'credit', label: 'Udhaar', hint: 'Pay later' },
+];
 
 function confidenceBadge(_value: number | null | undefined) {
-
   return {
-    label: _value ? Math.round(_value*100)+'% confidence' : 'Review items',
+    label: _value ? Math.round(_value * 100) + '% confidence' : 'Review items',
     icon: <CheckCircle2 size={14} strokeWidth={2.6} aria-hidden="true" />,
     className: 'bg-vp-paid-soft text-vp-paid',
   };
@@ -47,8 +48,9 @@ export function SaleReviewCard({
   onMethodChange,
   onConfirm,
   onEdit,
-  onRecordAgain
+  onRecordAgain,
 }: SaleReviewCardProps) {
+  const needsCustomer = method === 'credit' && anonymous(customerName);
   const needsChoice = ambiguous && !customerName;
   const badge = confidenceBadge(voiceConfidence);
 
@@ -57,15 +59,17 @@ export function SaleReviewCard({
       <Surface>
         <div className="flex items-center justify-between gap-3">
           <p className="text-vp-caption font-bold uppercase text-vp-ink-3">Your bill</p>
-          <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-vp-small font-bold ${badge.className}`}>
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-vp-small font-bold ${badge.className}`}
+          >
             {badge.icon}
             {badge.label}
           </span>
         </div>
 
         <ul className="mt-3 divide-y divide-vp-line">
-          {items.map((item) =>
-          <li key={item.name} className="flex items-baseline justify-between gap-3 py-2.5">
+          {items.map((item, index) => (
+            <li key={index} className="flex items-baseline justify-between gap-3 py-2.5">
               <span className="min-w-0">
                 <span className="block truncate text-vp-label font-bold text-vp-ink">
                   {item.qty} × {item.name}
@@ -75,22 +79,20 @@ export function SaleReviewCard({
                 </span>
               </span>
               <span className="vp-num shrink-0 text-vp-label font-bold text-vp-ink">
-                {formatRupees(item.qty * item.unitPrice)}
+                {formatRupees(linePaise(item.qty, item.unitPrice) / 100)}
               </span>
             </li>
-          )}
+          ))}
         </ul>
 
         <div className="mt-2 flex items-baseline justify-between gap-3 border-t-2 border-vp-line-strong pt-3">
           <span className="text-vp-label font-bold text-vp-ink-2">Total</span>
-          <span className="vp-num text-vp-num font-extrabold text-vp-ink">
-            {formatRupees(total)}
-          </span>
+          <span className="vp-num text-vp-num font-extrabold text-vp-ink">{formatRupees(total)}</span>
         </div>
       </Surface>
 
-      {needsChoice ?
-      <Surface className="border-vp-review-line bg-vp-review-soft">
+      {needsChoice ? (
+        <Surface className="border-vp-review-line bg-vp-review-soft">
           <p className="flex items-center gap-2 text-vp-caption font-bold uppercase text-vp-review">
             <HelpCircle size={15} strokeWidth={2.6} aria-hidden="true" />
             Please verify
@@ -99,33 +101,33 @@ export function SaleReviewCard({
             Two customers match “Rahul”. Which one is this?
           </p>
           <div className="mt-3 grid gap-2">
-            {customerOptions.map((name) =>
-          <button
-            key={name}
-            type="button"
-            onClick={() => onPickCustomer(name)}
-            className="vp-focus min-h-[48px] rounded-vp border border-vp-line-strong bg-vp-surface px-3 text-left text-vp-label font-bold text-vp-ink">
-            
+            {customerOptions.map((name) => (
+              <button
+                key={name}
+                type="button"
+                onClick={() => onPickCustomer(name)}
+                className="vp-focus min-h-[48px] rounded-vp border border-vp-line-strong bg-vp-surface px-3 text-left text-vp-label font-bold text-vp-ink"
+              >
                 {name}
               </button>
-          )}
+            ))}
           </div>
-        </Surface> :
-
-      <Surface>
+        </Surface>
+      ) : (
+        <Surface>
           <p className="text-vp-caption font-bold uppercase text-vp-ink-3">Customer</p>
           <div className="mt-1.5 flex items-center justify-between gap-3">
             <p className="truncate text-vp-label font-bold text-vp-ink">{customerName}</p>
             <button
-            type="button"
-            onClick={onEdit}
-            className="vp-focus min-h-[36px] shrink-0 text-vp-small font-bold text-vp-brand">
-            
+              type="button"
+              onClick={onEdit}
+              className="vp-focus min-h-[36px] shrink-0 text-vp-small font-bold text-vp-brand"
+            >
               Change
             </button>
           </div>
         </Surface>
-      }
+      )}
 
       <Surface>
         <p className="text-vp-caption font-bold uppercase text-vp-ink-3">How is it being paid?</p>
@@ -139,46 +141,45 @@ export function SaleReviewCard({
                 onClick={() => onMethodChange(m.value)}
                 aria-pressed={active}
                 className={`vp-focus min-h-[60px] rounded-vp border px-2 py-2 text-center ${
-                active ?
-                'border-vp-brand bg-vp-brand-soft' :
-                'border-vp-line bg-vp-surface'}`
-                }>
-                
+                  active ? 'border-vp-brand bg-vp-brand-soft' : 'border-vp-line bg-vp-surface'
+                }`}
+              >
                 <span
-                  className={`block text-vp-body font-bold ${
-                  active ? 'text-vp-brand' : 'text-vp-ink'}`
-                  }>
-                  
+                  className={`block text-vp-body font-bold ${active ? 'text-vp-brand' : 'text-vp-ink'}`}
+                >
                   {m.label}
                 </span>
-                <span className="mt-0.5 block text-[11px] font-semibold text-vp-ink-3">
-                  {m.hint}
-                </span>
-              </button>);
-
+                <span className="mt-0.5 block text-[11px] font-semibold text-vp-ink-3">{m.hint}</span>
+              </button>
+            );
           })}
         </div>
       </Surface>
 
-      <Button size="lg" block onClick={onConfirm} disabled={needsChoice}>
+      {needsCustomer && (
+        <p role="alert" className="text-sm text-vp-pending">
+          Add a customer name or phone number before recording Udhaar.{' '}
+          <button type="button" className="v-link" onClick={onEdit}>
+            Add customer
+          </button>
+        </p>
+      )}
+      <Button
+        size="lg"
+        block
+        onClick={onConfirm}
+        disabled={needsChoice || needsCustomer || !validBill(items, total)}
+      >
         Confirm sale · {formatRupees(total)}
       </Button>
       <div className="grid grid-cols-2 gap-2.5">
-        <Button
-          variant="secondary"
-          onClick={onEdit}
-          icon={<Pencil size={16} aria-hidden="true" />}>
-          
+        <Button variant="secondary" onClick={onEdit} icon={<Pencil size={16} aria-hidden="true" />}>
           Edit
         </Button>
-        <Button
-          variant="secondary"
-          onClick={onRecordAgain}
-          icon={<Mic size={16} aria-hidden="true" />}>
-          
+        <Button variant="secondary" onClick={onRecordAgain} icon={<Mic size={16} aria-hidden="true" />}>
           Record again
         </Button>
       </div>
-    </div>);
-
+    </div>
+  );
 }

@@ -1,3 +1,4 @@
+import { linePaise } from '../utils/money.ts';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, CalendarCheck, Info } from 'lucide-react';
@@ -43,7 +44,7 @@ export function Insights() {
     .forEach((i) => {
       const p = products.get(i.name) ?? { name: i.name, units: 0, revenue: 0 };
       p.units += i.qty;
-      p.revenue += i.qty * i.unitPrice;
+      p.revenue += linePaise(i.qty, i.unitPrice) / 100;
       products.set(i.name, p);
     });
   const topProducts = [...products.values()].sort((a, b) => b.revenue - a.revenue).slice(0, 5);
