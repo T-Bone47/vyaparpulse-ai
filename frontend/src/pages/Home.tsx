@@ -2,7 +2,10 @@ import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import {
   ScanLine,
-  ShieldCheck,
+  ArrowRight,
+  ArrowDownLeft,
+  Clock3,
+  ChevronDown,
   Plus,
   ArrowUpRight,
   ReceiptText,
@@ -36,64 +39,67 @@ export function Home() {
     }
   }
   return (
-    <div className="px-5 pb-7">
-      <header className="flex items-center justify-between py-5">
+    <div className="px-4 pb-7">
+      <header className="flex items-center justify-between py-3">
         <h1 className="v-logo">
-          vigil<span>.</span>
+          <span>.</span>vigil
         </h1>
         <button
-          className="flex min-h-11 items-center gap-2 text-sm font-semibold"
+          className="v-shop vp-press"
+          aria-haspopup="dialog"
+          aria-expanded={show}
           onClick={() => setShow(true)}
         >
           <Store size={17} />
           {demo ? 'Sample shop' : 'My shop'}
-          <ChevronRight size={15} />
+          <ChevronDown size={15} />
         </button>
       </header>
-      <Link
-        to="/protect"
-        aria-label="Check before paying"
-        className="mb-6 flex gap-3 items-center rounded-vp bg-vp-ink text-white px-4 py-4"
-      >
-        <ShieldCheck size={32} className="shrink-0 text-[#ff8469]" />
-        <div className="flex-1">
-          <h2 className="font-bold text-lg leading-6">Check before paying</h2>
-          <p className="mt-1 text-sm text-[#e6e1d9]">Spot fake requests and suspicious calls</p>
-        </div>
-        <ChevronRight size={20} className="shrink-0" />
-      </Link>
-      <section aria-label="Sales today" className="mb-6">
-        <p className="v-eyebrow">
-          Today's sales · {new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
-        </p>
-        <p className="my-2 break-words text-[2.8rem] font-bold leading-tight tracking-[-0.055em]">
-          {formatRupees(today.sales)}
-        </p>
-        <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-vp-ink-2">
+      <section className="v-protection" aria-label="Payment checks">
+        <Link to="/protect" aria-label="Check before paying" className="v-guard">
+          <h2>Check before paying</h2>
+          <p>Spot fake requests and suspicious calls.</p>
           <span>
-            Collected <strong className="text-vp-paid">{formatRupees(today.received)}</strong>
+            Start check <ArrowRight size={18} />
           </span>
+        </Link>
+        <Link className="v-received" to="/verify">
+          <ScanLine size={23} />
+          <span>Verify money received</span>
+          <ChevronRight size={18} />
+        </Link>
+      </section>
+      <section aria-label="Sales today" className="v-sales">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h2 className="v-eyebrow">Today's sales</h2>
+            <p className="v-total">{formatRupees(today.sales)}</p>
+          </div>
+          <Button icon={<Plus size={18} />} onClick={() => navigate('/sell')}>
+            New sale
+          </Button>
+        </div>
+        <div className="v-split">
+          <div>
+            <span>
+              <ArrowDownLeft size={16} className="text-vp-paid" />
+              Collected
+            </span>
+            <strong>{formatRupees(today.received)}</strong>
+          </div>
           <Link to="/ledger?filter=pending">
-            Pending <strong className="text-vp-pending">{formatRupees(today.pending)}</strong>
+            <span>
+              <Clock3 size={15} className="text-vp-pending" />
+              Pending
+              <ChevronRight size={14} />
+            </span>
+            <strong>{formatRupees(today.pending)}</strong>
           </Link>
         </div>
       </section>
-      <div className="v-primary-actions grid grid-cols-[1.3fr_1fr] gap-2">
-        <Button size="lg" icon={<ScanLine size={21} />} onClick={() => navigate('/verify')}>
-          Check payment
-        </Button>
-        <Button
-          size="lg"
-          variant="secondary"
-          icon={<Plus size={20} />}
-          onClick={() => navigate('/sell')}
-        >
-          New sale
-        </Button>
-      </div>
-      <section className="mt-7">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-lg font-bold tracking-tight">At the counter</h2>
+      <section className="mt-4">
+        <div className="mb-1 flex items-center justify-between">
+          <h2 className="text-lg font-bold tracking-tight">Recent bills</h2>
           <Link className="v-link" to="/ledger">
             All bills
           </Link>
@@ -112,14 +118,14 @@ export function Home() {
             ))}
           </ul>
         ) : (
-          <div className="flex items-start gap-3 border-y border-vp-line py-5">
-            <ReceiptText size={23} className="shrink-0 text-vp-ink-2" />
+          <div className="v-empty">
+            <ReceiptText size={24} className="shrink-0 text-vp-brand" />
             <div>
               <h3 className="font-semibold">No bills yet</h3>
               <p className="mt-1 text-sm leading-5 text-vp-ink-2">
-                Record a sale to start tracking payments, or try a ₹2,500 bill in the sample shop.
+                Record your first sale or explore a sample bill.
               </p>
-              <button className="v-link mt-2 flex items-center gap-1" onClick={toggle}>
+              <button className="v-link flex items-center gap-1" onClick={toggle}>
                 Try the demo <ArrowUpRight size={15} />
               </button>
             </div>
@@ -139,7 +145,7 @@ export function Home() {
           <ChevronRight size={17} />
         </Link>
       )}
-      <section className="mt-7">
+      <section className="mt-4">
         <h2 className="text-lg font-bold tracking-tight">Shop tools</h2>
         <div className="mt-1 divide-y divide-vp-line">
           {[
@@ -157,7 +163,7 @@ export function Home() {
       </section>
       {error && <p role="alert">{error}</p>}
       <BottomSheet open={show} title={demo ? 'Sample shop' : 'My shop'} onClose={() => setShow(false)}>
-        <div className="space-y-4 p-4">
+        <div className="space-y-4">
           <p>
             {demo
               ? 'Demo bills and alerts stay separate from your shop.'

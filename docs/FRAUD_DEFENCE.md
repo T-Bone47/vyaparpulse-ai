@@ -8,9 +8,9 @@ A merchant expects to receive ₹2,500. A caller says “approve this request to
 
 | Time | Action | What the judges should see |
 | --- | --- | --- |
-| 0–15 s | Open **Check before paying → Refund request** | The amount, a stop warning and a plain-language explanation of the direction of money |
+| 0–15 s | Open **Check before paying → Start check → Refund request** | The amount, a stop warning and a plain-language explanation of the direction of money |
 | 15–30 s | **Clear check → Bank caller** | A warning about screen access and advice to hang up and call back independently |
-| 30–45 s | Clear the check and tick the caller box, then the pressure box | The advice changes from verifying the caller to stopping the payment |
+| 30–45 s | Clear the check and tick the caller box, then the pressure box | The advice changes from verifying the caller to stopping the payment. Scroll down and tap **View reasons** to return to the explanation |
 | 45–70 s | Paste `upi://pay?pa=other%40bank&am=450.05`. Compare with `shop@bank` and ₹450.50 | Vigil flags both mismatches without opening a payment app |
 | 70–90 s | Show **Request warnings** on Android | Explain that supported payment-app collect notifications can trigger a local warning before approval |
 

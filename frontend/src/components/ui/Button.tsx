@@ -13,16 +13,16 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantClass: Record<Variant, string> = {
   primary:
-  'bg-vp-brand text-vp-ink-inv border-vp-brand hover:bg-vp-brand-strong active:bg-vp-brand-strong',
+    'bg-vp-brand text-vp-ink-inv border-vp-brand hover:bg-vp-brand-strong active:bg-vp-brand-strong',
   secondary:
-  'bg-vp-surface text-vp-ink border-vp-line-strong hover:bg-vp-surface-2 active:bg-vp-surface-2',
+    'bg-vp-surface text-vp-ink border-vp-line-strong hover:bg-vp-surface-2 active:bg-vp-surface-2',
   ghost: 'bg-transparent text-vp-brand border-transparent hover:bg-vp-brand-soft',
-  danger: 'bg-vp-surface text-vp-danger border-vp-danger-line hover:bg-vp-danger-soft'
+  danger: 'bg-vp-surface text-vp-danger border-vp-danger-line hover:bg-vp-danger-soft',
 };
 
 const sizeClass: Record<Size, string> = {
-  md: 'min-h-[44px] px-4 text-vp-body',
-  lg: 'min-h-[52px] px-5 text-vp-label'
+  md: 'min-h-[48px] px-4 text-vp-body',
+  lg: 'min-h-[52px] px-5 text-vp-label',
 };
 
 export function Button({
@@ -38,12 +38,12 @@ export function Button({
     <button
       type="button"
       className={`vp-focus vp-press inline-flex items-center justify-center gap-2 rounded-vp border font-semibold disabled:opacity-50 disabled:active:scale-100 ${
-      variantClass[variant]} ${
-      sizeClass[size]} ${block ? 'w-full' : ''} ${className}`}
-      {...rest}>
-      
+        variantClass[variant]
+      } ${sizeClass[size]} ${block ? 'w-full' : ''} ${className}`}
+      {...rest}
+    >
       {icon}
-      <span className="truncate">{children}</span>
-    </button>);
-
+      <span className="min-w-0 break-words py-1.5">{children}</span>
+    </button>
+  );
 }

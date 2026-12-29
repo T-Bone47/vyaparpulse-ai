@@ -60,6 +60,7 @@ public class VigilDeviceTest {
         try (ActivityScenario<MainActivity> s = ActivityScenario.launch(MainActivity.class)) {
             tap(s, "My shop");
             tap(s, "Open demo shop");
+            see(s, "Sample shop");
             tap(s, "Verify");
             tap(s, "Wrong ref");
             String selectFirst = "(()=>{const b=document.querySelector('select');b.selectedIndex=1;"

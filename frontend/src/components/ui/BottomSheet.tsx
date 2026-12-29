@@ -38,7 +38,7 @@ export function BottomSheet({ open, onClose, title, subtitle, children }: Bottom
     <AnimatePresence>
       {open ?
       <div className="fixed inset-0 z-50 flex justify-center">
-          <div className="relative flex h-full w-full max-w-[430px] flex-col justify-end">
+          <div className="relative flex h-full w-full max-w-[480px] flex-col justify-end">
             <motion.button
             type="button"
             aria-label="Close"
@@ -75,7 +75,7 @@ export function BottomSheet({ open, onClose, title, subtitle, children }: Bottom
                   type="button"
                   onClick={onClose}
                   aria-label="Close"
-                  className="vp-focus vp-press -mr-1 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-vp-ink-2 hover:bg-vp-surface-2">
+                  className="vp-focus vp-press -mr-1 -mt-1 flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-vp-ink-2 hover:bg-vp-surface-2">
                   
                     <X size={20} strokeWidth={2.4} aria-hidden="true" />
                   </button>

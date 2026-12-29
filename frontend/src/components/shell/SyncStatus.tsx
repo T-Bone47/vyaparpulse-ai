@@ -5,10 +5,10 @@ export function SyncStatus() {
   const navigate = useNavigate();
   if (mode === 'demo')
     return (
-      <div className="flex items-center justify-between gap-2 bg-vp-ink px-4 py-2 text-xs font-semibold text-white">
+      <div className="flex items-center justify-between gap-2 bg-vp-ink px-3 text-xs font-semibold text-white">
         <span>Demo · Sample data</span>
         <button
-          className="p-2 underline"
+          className="min-h-12 px-2 underline"
           onClick={async () => {
             await resetDemo();
             navigate('/verify');
@@ -17,7 +17,7 @@ export function SyncStatus() {
           Reset demo
         </button>
         <button
-          className="p-2 underline"
+          className="min-h-12 px-2 underline"
           onClick={() => {
             navigate('/');
             switchMode();

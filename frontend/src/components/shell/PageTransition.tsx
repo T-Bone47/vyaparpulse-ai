@@ -14,12 +14,12 @@ export function PageTransition({ children }: PageTransitionProps) {
 
   return (
     <motion.div
-      initial={reduced ? { opacity: 0 } : { opacity: 0, y: 8 }}
+      initial={reduced ? false : { opacity: 0.6, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
       exit={reduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
-      transition={{ duration: 0.18, ease: 'easeOut' }}>
-      
+      transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
+    >
       {children}
-    </motion.div>);
-
+    </motion.div>
+  );
 }

@@ -182,3 +182,102 @@ test('read a UPI payment QR locally without navigation or authorisation', async 
   assert.equal(new URL(p.url()).pathname, '/protect');
   assert.equal(await p.locator('a[href^="upi:"]').count(), 0);
 });
+
+test('caller checks keep their position and the warning remains reachable while scrolling', async (t) => {
+  const p = await browser.newPage({ viewport: { width: 360, height: 740 }, reducedMotion: 'reduce' });
+  t.after(() => p.close());
+  p.setDefaultTimeout(5000);
+  await p.goto(process.env.VIGIL_URL || 'http://127.0.0.1:5417/');
+  await link(p, 'Check before paying');
+  const caller = p.getByLabel('Someone is guiding me on a call');
+  await caller.waitFor();
+  await p.evaluate(() => document.fonts.ready);
+  const top = (await caller.boundingBox()).y;
+  await caller.check();
+  const second = p.getByLabel('I am being rushed or threatened');
+  assert.ok(Math.abs((await caller.boundingBox()).y - top) < 2);
+  await second.check();
+  assert.ok(Math.abs((await caller.boundingBox()).y - top) < 2);
+  const why = p.getByText(/Hang up/);
+  assert.ok((await why.boundingBox()).y >= 60);
+  await p.locator('main').evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  const compact = button(p, /Stop.*View reasons/);
+  await compact.click();
+  await compact.waitFor({ state: 'hidden' });
+  assert.ok((await why.boundingBox()).y >= 60 && (await why.boundingBox()).y < 600);
+  assert.equal(await caller.isChecked(), true);
+  await button(p, 'Clear check').click();
+  assert.equal(await caller.isChecked(), false);
+  assert.equal(await second.isChecked(), false);
+});
+
+test('payment directions stay distinct at narrow phone widths and larger text', async (t) => {
+  const p = await browser.newPage({ viewport: { width: 320, height: 640 }, reducedMotion: 'reduce' });
+  t.after(() => p.close());
+  p.setDefaultTimeout(5000);
+  await p.goto(process.env.VIGIL_URL || 'http://127.0.0.1:5417/');
+  await p.addStyleTag({ content: 'html {font-size:125%}' });
+  const fits = async () => {
+    await p.evaluate(() => document.fonts.ready);
+    assert.equal(await p.locator('main').evaluate((el) => el.scrollWidth <= el.clientWidth), true);
+  };
+  await p.getByText('No bills yet').waitFor();
+  await fits();
+  await link(p, 'Verify money received');
+  await p.getByRole('heading', { name: 'Verify incoming payment' }).waitFor();
+  await fits();
+  await link(p, 'Asked to pay? Check the request');
+  await button(p, 'Refund request').click();
+  await p.getByRole('heading', { name: 'Stop. Do not pay.' }).waitFor();
+  await fits();
+  await button(p, 'Clear check').click();
+  await fits();
+});
+
+test('empty ledger has no outstanding bar and payment actions and verdicts remain legible', async (t) => {
+  const p = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+  t.after(() => p.close());
+  p.setDefaultTimeout(5000);
+  await p.goto(process.env.VIGIL_URL || 'http://127.0.0.1:5417/');
+  const contrast = async (text, surface = text) => {
+    const [fg, bg] = await Promise.all([
+      text.evaluate((el) => getComputedStyle(el).color),
+      surface.evaluate((el) => getComputedStyle(el).backgroundColor),
+    ]);
+    const luma = (rgb) => {
+      const [r, g, b] = rgb
+        .match(/[\d.]+/g)
+        .map((n) => Number(n) / 255)
+        .map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const a = luma(fg),
+      b = luma(bg);
+    const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    assert.ok(ratio >= 4.5, fg + ' on ' + bg + ' has contrast ' + ratio);
+    return ratio.toFixed(2);
+  };
+  const start = await contrast(p.getByText('Start check'));
+  const sale = await contrast(button(p, 'New sale'));
+  await link(p, 'Ledger');
+  const bar = p.getByRole('img', { name: /0% collected/ });
+  await bar.waitFor();
+  assert.deepEqual(
+    await bar.locator('div').evaluateAll((els) => els.map((el) => el.clientWidth)),
+    [0, 0],
+  );
+  await link(p, 'Home');
+  await link(p, 'Check before paying');
+  for (const name of ['Refund request', 'Bank caller', 'Read screenshot or QR']) {
+    const box = await button(p, name).boundingBox();
+    assert.ok(box.width >= 48 && box.height >= 48, name);
+  }
+  await button(p, 'Refund request').click();
+  const report = p.getByRole('status');
+  await report.getByText('Money at risk').waitFor();
+  const stop = await contrast(report.getByRole('heading'), report);
+  await button(p, 'Clear check').click();
+  await p.getByLabel('Someone is guiding me on a call').check();
+  const review = await contrast(report.getByRole('heading'), report);
+  t.diagnostic(JSON.stringify({ start, sale, stop, review }));
+});

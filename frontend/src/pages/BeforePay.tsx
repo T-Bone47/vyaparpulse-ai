@@ -1,5 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
-import { ShieldAlert, ShieldQuestion, ImagePlus, ArrowUpRight, Bell, Eraser } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  ShieldAlert,
+  ShieldQuestion,
+  ScanLine,
+  ArrowUpRight,
+  Bell,
+  RotateCcw,
+  PhoneCall,
+  Banknote,
+  ArrowUp,
+  LockKeyhole,
+  ReceiptText,
+  ChevronDown,
+  Check,
+  Phone,
+  MessageSquareText,
+} from 'lucide-react';
 import { AppBar } from '../components/shell/AppBar';
 import { Button } from '../components/ui/Button';
 import { assess, type Context } from '../services/fraud';
@@ -93,7 +109,26 @@ export function BeforePay({ share, clearShare }: { share?: SharedItem; clearShar
   const file = useRef<HTMLInputElement>(null);
   const version = useRef(0);
   const details = useRef<HTMLDetailsElement>(null);
+  const report = useRef<HTMLElement>(null);
+  const anchor = useRef<{ node: HTMLElement; top: number } | null>(null);
+  const [compact, setCompact] = useState(false);
+  const showReport = () => {
+    report.current?.scrollIntoView({ block: 'start' });
+    report.current?.focus({ preventScroll: true });
+  };
+  // Keep the control under the same finger when reasons above it change height.
+  function changeContext(control: HTMLElement, next: Context) {
+    anchor.current = { node: control, top: control.getBoundingClientRect().top };
+    setCtx(next);
+  }
+  useLayoutEffect(() => {
+    if (!anchor.current) return;
+    const { node, top } = anchor.current;
+    anchor.current = null;
+    document.querySelector('main')?.scrollBy(0, node.getBoundingClientRect().top - top);
+  }, [ctx]);
   function reset() {
+    document.querySelector('main')?.scrollTo(0, 0);
     version.current++;
     setText('');
     setSource('');
@@ -133,81 +168,106 @@ export function BeforePay({ share, clearShare }: { share?: SharedItem; clearShar
   }
   const risk = assess(text, ctx);
   const active = !!text.trim() || Object.values(ctx).some(Boolean);
+  const checklistOnly = !text.trim() && source !== 'Payment app warning';
+  useLayoutEffect(() => {
+    const main = document.querySelector('main');
+    const heading = report.current?.querySelector('h2');
+    if (!active || !main || !heading) {
+      setCompact(false);
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => setCompact(!entry.isIntersecting), {
+      root: main,
+      rootMargin: '-65px 0px 0px 0px',
+      threshold: 0.5,
+    });
+    observer.observe(heading);
+    return () => observer.disconnect();
+  }, [active, checklistOnly]);
   const stop = risk.level === 'stop';
   const title = stop
     ? 'Stop. Do not pay.'
     : risk.level === 'review'
       ? 'Pause and verify'
       : 'Cannot verify this request';
+  const RiskIcon = stop ? ShieldAlert : ShieldQuestion;
+  const refund = risk.reasons.some((r) => r.code === 'receive');
+  const verdict = active && (
+    <section
+      ref={report}
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      tabIndex={-1}
+      className={'v-verdict ' + risk.level}
+    >
+      <h2>
+        <RiskIcon size={25} className="shrink-0" />
+        {title}
+      </h2>
+      {source && <p className="v-source">{source}</p>}
+      {(risk.amount || risk.payee) && (
+        <p className={refund && risk.amount ? 'v-request-value outgoing' : 'v-request-value'}>
+          {refund && risk.amount && <span className="v-outgoing">Money at risk</span>}
+          {[risk.amount && formatRupees(Number(risk.amount)), risk.payee].filter(Boolean).join(' · ')}
+        </p>
+      )}
+      {risk.reasons.length ? (
+        <ul>
+          {risk.reasons
+            .filter((r) => !refund || r.code !== 'request')
+            .map((r) => (
+              <li key={r.code}>{r.why}</li>
+            ))}
+        </ul>
+      ) : (
+        <p>
+          There is too little evidence to judge. Check the recipient and amount independently before
+          paying.
+        </p>
+      )}
+      <p className="v-disclaimer">Vigil cannot confirm who sent this request.</p>
+    </section>
+  );
   return (
-    <div className="pb-8">
+    <div className="v-check pb-8">
       <AppBar
-        title={active || busy || error ? 'Payment check' : 'Check before paying'}
+        title={
+          active && compact ? (
+            <button className={'v-compact ' + risk.level} onClick={showReport}>
+              <span>{title}</span>
+              <small>
+                View reasons <ArrowUp size={13} />
+              </small>
+            </button>
+          ) : active || busy || error ? (
+            'Payment check'
+          ) : (
+            'Check before paying'
+          )
+        }
         action={
           active || busy || error ? (
             <button className="v-link flex items-center gap-1" onClick={reset}>
-              <Eraser size={16} />
+              <RotateCcw size={15} />
               Clear check
             </button>
           ) : null
         }
       />
-      <div className="px-4 pt-3 space-y-4">
-        {active && (
-          <section
-            role="status"
-            aria-live="polite"
-            className={
-              'rounded-vp border p-4 space-y-2 ' +
-              (stop ? 'bg-[#fff0eb] border-[#ecac9c]' : 'bg-vp-surface border-vp-line')
-            }
-          >
-            <h2 className={'flex gap-2 items-center font-bold text-xl ' + (stop ? 'text-vp-brand' : '')}>
-              {stop ? <ShieldAlert className="shrink-0" /> : <ShieldQuestion className="shrink-0" />}
-              {title}
-            </h2>
-            {source && <p className="text-xs font-semibold text-vp-ink-2">{source}</p>}
-            {(risk.amount || risk.payee) && (
-              <div className="break-words text-lg font-bold">
-                {[risk.amount && formatRupees(Number(risk.amount)), risk.payee]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </div>
-            )}
-            {risk.reasons.length ? (
-              <ul className="space-y-2 text-sm leading-5">
-                {risk.reasons.map((r) => (
-                  <li key={r.code}>{r.why}</li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm">
-                There is too little evidence to judge. Check the recipient and amount independently
-                before paying.
-              </p>
-            )}
-            <p className="text-xs font-semibold text-vp-ink-2">
-              Vigil cannot confirm who sent this request.
-            </p>
-          </section>
-        )}
-        {!active && !busy && (
-          <div>
-            <h2 className="text-2xl font-bold tracking-tight">Who’s asking you to pay?</h2>
-            <p className="text-sm mt-1 text-vp-ink-2">
-              Check a request or describe a call below. Checks run on this device. Never enter a PIN or
-              OTP.
-            </p>
-          </div>
-        )}
+      <div className="px-4 pt-4 space-y-5">
+        {!checklistOnly && verdict}
         {source !== 'Payment app warning' && (
-          <section className="space-y-2">
+          <section className="v-input">
             <label className="v-label">
-              Payment request or message
+              <span className="flex items-center gap-2">
+                <MessageSquareText size={19} /> Payment request or message
+              </span>
               <textarea
-                rows={3}
+                rows={text ? 3 : 2}
                 className="v-field font-normal"
-                placeholder="Paste a message or UPI payment link"
+                placeholder="Paste a message or UPI link for an instant check"
+                aria-describedby="check-privacy"
                 maxLength={16384}
                 autoComplete="off"
                 spellCheck={false}
@@ -215,6 +275,13 @@ export function BeforePay({ share, clearShare }: { share?: SharedItem; clearShar
                 disabled={busy}
                 onChange={(e) => {
                   setText(e.target.value);
+                  if (
+                    e.nativeEvent instanceof InputEvent &&
+                    e.nativeEvent.inputType === 'insertFromPaste'
+                  ) {
+                    e.currentTarget.blur();
+                    document.querySelector('main')?.scrollTo(0, 0);
+                  }
                   setSource('');
                   setError('');
                 }}
@@ -232,16 +299,19 @@ export function BeforePay({ share, clearShare }: { share?: SharedItem; clearShar
               }}
             />
             <Button
-              variant="secondary"
               block
               disabled={busy}
-              icon={<ImagePlus size={18} />}
+              icon={<ScanLine size={20} />}
               onClick={() => file.current?.click()}
             >
               {busy ? 'Reading…' : 'Read screenshot or QR'}
             </Button>
+            <p className="v-privacy" id="check-privacy">
+              <LockKeyhole size={14} />
+              Checks run as you type. Never enter a PIN or OTP.
+            </p>
             {error && (
-              <p role="alert" className="text-sm text-vp-brand">
+              <p role="alert" className="text-sm text-vp-danger">
                 {error}
               </p>
             )}
@@ -254,41 +324,45 @@ export function BeforePay({ share, clearShare }: { share?: SharedItem; clearShar
               {examples.map(([label, value]) => (
                 <button
                   key={label}
-                  className="v-secondary"
+                  className="v-secondary v-sample vp-press"
                   onClick={() => {
+                    document.querySelector('main')?.scrollTo(0, 0);
                     setSource('Sample · ' + label);
                     setText(value);
                     setError('');
                   }}
                 >
+                  {label === 'Bank caller' ? <PhoneCall size={18} /> : <Banknote size={19} />}
                   {label}
                 </button>
               ))}
             </div>
           </section>
         )}
-        <fieldset disabled={busy}>
-          <legend className="font-bold text-base mb-1">What’s happening?</legend>
+        {checklistOnly && verdict}
+        <fieldset disabled={busy} className="v-questions">
+          <legend className="font-bold text-lg tracking-tight mb-2">What’s happening?</legend>
           {questions.map(([key, label]) => (
-            <label
-              className="flex items-center gap-3 py-3 border-b border-vp-line text-sm font-medium"
-              key={key}
-            >
+            <label className={ctx[key] ? 'selected' : undefined} key={key}>
               <input
                 type="checkbox"
-                className="h-5 w-5 shrink-0 accent-[#bd3624]"
+
                 checked={!!ctx[key]}
                 onChange={(e) => {
-                  setCtx({ ...ctx, [key]: e.target.checked });
-                  document.querySelector('main')?.scrollTo(0, 0);
+                  changeContext(e.currentTarget.parentElement!, { ...ctx, [key]: e.target.checked });
                 }}
               />
+              <span aria-hidden="true">{ctx[key] && <Check size={16} strokeWidth={3} />}</span>
               {label}
             </label>
           ))}
         </fieldset>
-        <details ref={details} className="text-sm">
-          <summary className="font-semibold cursor-pointer py-2">Compare with your invoice</summary>
+        <details ref={details} className="v-compare text-sm">
+          <summary>
+            <ReceiptText size={19} />
+            Compare with your invoice
+            <ChevronDown size={18} />
+          </summary>
           <p>Use the details you independently obtained from your supplier.</p>
           <label className="v-label block mt-3">
             Expected UPI ID
@@ -298,7 +372,7 @@ export function BeforePay({ share, clearShare }: { share?: SharedItem; clearShar
               autoComplete="off"
               placeholder="supplier@bank"
               value={ctx.payee ?? ''}
-              onChange={(e) => setCtx({ ...ctx, payee: e.target.value })}
+              onChange={(e) => changeContext(e.currentTarget, { ...ctx, payee: e.target.value })}
             />
           </label>
           <label className="v-label block my-3">
@@ -308,11 +382,11 @@ export function BeforePay({ share, clearShare }: { share?: SharedItem; clearShar
               inputMode="decimal"
               placeholder="0.00"
               value={ctx.amount ?? ''}
-              onChange={(e) => setCtx({ ...ctx, amount: e.target.value })}
+              onChange={(e) => changeContext(e.currentTarget, { ...ctx, amount: e.target.value })}
             />
           </label>
           {active && (
-            <button className="v-link" onClick={() => document.querySelector('main')?.scrollTo(0, 0)}>
+            <button className="v-link" onClick={showReport}>
               View check · {title}
             </button>
           )}
@@ -323,6 +397,10 @@ export function BeforePay({ share, clearShare }: { share?: SharedItem; clearShar
           <p className="my-1">
             Contact your bank immediately. In India, call 1930 to report financial cyber fraud.
           </p>
+          <a className="v-link mr-4 inline-flex items-center gap-2" href="tel:1930">
+            <Phone size={16} />
+            Call 1930
+          </a>
           <a
             className="v-link inline-flex items-center gap-1"
             href="https://cybercrime.gov.in/"

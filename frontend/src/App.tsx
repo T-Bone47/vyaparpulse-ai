@@ -106,7 +106,7 @@ function Shell({ share, setShare }: { share?: SharedItem; setShare: (s?: SharedI
   if (loading)
     return (
       <p role="status" className="p-6">
-        Opening your ledger…
+        Opening .vigil…
       </p>
     );
   if (storageError)
@@ -120,7 +120,7 @@ function Shell({ share, setShare }: { share?: SharedItem; setShare: (s?: SharedI
     );
   return (
     <div className="flex min-h-screen w-full justify-center bg-vp-surface-2">
-      <div className="v-shell flex h-[100dvh] w-full max-w-[430px] flex-col overflow-hidden bg-vp-bg font-sans text-vp-ink">
+      <div className="v-shell flex h-[100dvh] w-full max-w-[480px] flex-col overflow-hidden bg-vp-bg font-sans text-vp-ink">
         <SyncStatus />
         <main ref={scrollRef} className="vp-scroll relative flex-1 overflow-y-auto">
           <PageTransition key={location.pathname}>

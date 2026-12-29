@@ -4,6 +4,20 @@
 
 [Download the Android debug APK](https://github.com/T-Bone47/vyaparpulse-ai/raw/refs/heads/feature/vigil-prototype/app-debug.apk) · [Android setup](ANDROID_SETUP.md) · [Browser testing](frontend/README.md) · [Test report](docs/VIGIL_QA.md)
 
+## Payment checks in 1.3
+
+<p>
+  <img src="docs/screens/home.png" width="30%" alt="Home with separate outgoing and incoming checks">
+  <img src="docs/screens/refund.png" width="30%" alt="Sample refund request for ₹2,500 with a stop warning">
+  <img src="docs/screens/caller.png" width="30%" alt="Advice to hang up and call back after selecting two warning signs">
+</p>
+
+From Home, tap **Start check** before approving a request. Paste a message, choose a screenshot or QR image, or select what a caller is asking you to do. The warning changes as you add details. If you scroll past it, tap **View reasons** in the header. **Clear check** removes the current input.
+
+When a customer says they have paid you, use **Verify money received**. This opens the same incoming payment check as **Verify** in the navigation bar. Recording a sale creates a bill you can compare with the customer's screenshot.
+
+[View the updated ledger](docs/screens/ledger.png) · [Record sale](docs/screens/sale.png) · [Business insights](docs/screens/insights.png)
+
 ## Show the fraud defence in 90 seconds
 
 [Judge walkthrough and pilot checklist](docs/FRAUD_DEFENCE.md)

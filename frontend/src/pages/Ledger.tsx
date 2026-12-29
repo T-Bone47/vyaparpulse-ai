@@ -1,6 +1,6 @@
 import React from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Receipt } from 'lucide-react';
+import { Receipt, Users, History } from 'lucide-react';
 import { AppBar } from '../components/shell/AppBar';
 import { FilterChips } from '../components/ui/FilterChips';
 import { TransactionRow } from '../components/ui/TransactionRow';
@@ -47,33 +47,33 @@ export function Ledger() {
   }));
   return (
     <div className="pb-6">
-      <AppBar title="Ledger" subtitle="Every sale and what is still owed" back={false} />
+      <AppBar title="Ledger" back={false} />
 
       <div className="space-y-5 px-4 pt-4">
-        <div className="grid grid-cols-2 gap-2">
-          <button className="v-secondary" onClick={() => navigate('/customers')}>
-            Customers
-          </button>
-          <button className="v-secondary" onClick={() => navigate('/payments')}>
-            Payments
-          </button>
-        </div>
-        <Surface tone="muted">
-          <div className="flex items-baseline justify-between gap-3">
+        <Surface>
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div className="min-w-0">
-              <p className="text-vp-caption font-bold uppercase text-vp-ink-3">Today's sales</p>
+              <p className="v-eyebrow">Today's sales</p>
               <p className="vp-num whitespace-nowrap text-vp-num font-extrabold text-vp-ink">
                 {formatRupees(today.sales)}
               </p>
             </div>
             <p className="shrink-0 text-vp-small font-semibold text-vp-ink-2">
-              {today.saleCount} transactions
+              {today.saleCount} {today.saleCount === 1 ? 'sale' : 'sales'}
             </p>
           </div>
           <div className="mt-3">
             <CollectionBar received={today.received} pending={today.pending} />
           </div>
         </Surface>
+        <div className="grid grid-cols-2 gap-2">
+          <button className="v-secondary v-sample" onClick={() => navigate('/customers')}>
+            <Users size={18} /> Customers
+          </button>
+          <button className="v-secondary v-sample" onClick={() => navigate('/payments')}>
+            <History size={18} /> Payments
+          </button>
+        </div>
 
         <div className="-mx-4 px-4">
           <FilterChips

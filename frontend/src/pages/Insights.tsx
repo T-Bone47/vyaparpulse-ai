@@ -1,7 +1,7 @@
 import { linePaise } from '../utils/money.ts';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, CalendarCheck, Info } from 'lucide-react';
+import { ArrowRight, CalendarCheck, Info, Mic, ScanText, Boxes, ChevronRight } from 'lucide-react';
 import { AppBar } from '../components/shell/AppBar';
 import { Surface } from '../components/ui/Surface';
 import { SectionHeader } from '../components/ui/SectionHeader';
@@ -82,15 +82,19 @@ export function Insights() {
   }
 
   const tools = (
-    <div className="grid grid-cols-2 gap-2">
-      <button className="v-secondary" onClick={() => navigate('/ask')}>
+    <div className="v-insight-tools">
+      <button onClick={() => navigate('/ask')}>
+        <Mic size={20} />
         Ask Saksham
       </button>
-      <button className="v-secondary" onClick={() => navigate('/scan')}>
+      <button onClick={() => navigate('/scan')}>
+        <ScanText size={20} />
         Scan invoice
       </button>
-      <button className="v-secondary col-span-2" onClick={() => navigate('/memory')}>
+      <button onClick={() => navigate('/memory')}>
+        <Boxes size={20} />
         Inventory &amp; economic memory
+        <ChevronRight size={16} />
       </button>
     </div>
   );
@@ -99,9 +103,9 @@ export function Insights() {
       <div className="pb-8">
         <AppBar title="Business insights" back={false} />
         <div className="px-4 pt-4">
-          {tools}
-          <div className="h-4" />
           <LearningState actionLabel="Record a sale" onAction={() => navigate('/sell')} />
+          <div className="h-4" />
+          {tools}
         </div>
       </div>
     );
@@ -113,44 +117,40 @@ export function Insights() {
 
   return (
     <div className="pb-8">
-      <AppBar title="Business insights" subtitle="Built from your sales and payments" back={false} />
+      <AppBar title="Business insights" back={false} />
 
       <div className="space-y-6 px-4 pt-4">
-        {tools}
-        <section aria-label="Your business">
-          <h2 className="mb-2 text-vp-caption font-bold uppercase text-vp-ink-3">Your business</h2>
-          <Surface>
-            <dl className="grid grid-cols-3 gap-3">
-              <div>
-                <dt className="text-vp-small text-vp-ink-2">Today</dt>
-                <dd className="vp-num whitespace-nowrap text-vp-h1 font-extrabold text-vp-ink">
-                  {formatCompactRupees(today.sales)}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-vp-small text-vp-ink-2">This week</dt>
-                <dd className="vp-num whitespace-nowrap text-vp-h1 font-extrabold text-vp-ink">
-                  {formatCompactRupees(week.revenue)}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-vp-small text-vp-ink-2">Health</dt>
-                <dd className="vp-num whitespace-nowrap text-vp-h1 font-extrabold text-vp-ink">
-                  {health.score}
-                  <span className="text-vp-body text-vp-ink-3">/100</span>
-                </dd>
-              </div>
-            </dl>
-          </Surface>
+        <section aria-label="Your business" className="v-insights-overview">
+          <dl className="grid grid-cols-3 gap-3">
+            <div>
+              <dt className="text-vp-small text-vp-ink-2">Today</dt>
+              <dd className="vp-num whitespace-nowrap text-vp-h1 font-extrabold text-vp-ink">
+                {formatCompactRupees(today.sales)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-vp-small text-vp-ink-2">This week</dt>
+              <dd className="vp-num whitespace-nowrap text-vp-h1 font-extrabold text-vp-ink">
+                {formatCompactRupees(week.revenue)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-vp-small text-vp-ink-2">Health</dt>
+              <dd className="vp-num whitespace-nowrap text-vp-h1 font-extrabold text-vp-ink">
+                {health.score}
+                <span className="text-vp-body text-vp-ink-3">/100</span>
+              </dd>
+            </div>
+          </dl>
         </section>
 
         {changed ? (
           <section aria-label="What changed">
-            <SectionHeader title="What changed" hint="Compared with last week" />
             <InsightCard insight={changed} alwaysOpen />
           </section>
         ) : null}
 
+        {tools}
         <section aria-label="Watch this">
           <SectionHeader title="Watch this" hint="Money still to come in" />
           {watch ? <InsightCard insight={watch} alwaysOpen /> : null}

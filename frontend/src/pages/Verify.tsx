@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ImagePlus, Bell, CircleCheck, TriangleAlert, ExternalLink } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { ShieldQuestion, ScanLine, Bell, CircleCheck, TriangleAlert, ExternalLink } from 'lucide-react';
 import { AppBar } from '../components/shell/AppBar';
 import { Button } from '../components/ui/Button';
 import { useApp } from '../contexts/AppContext';
@@ -203,7 +203,7 @@ export function Verify({ share, clearShare, reviewRequest }: Props) {
   return (
     <div className="pb-6">
       <AppBar
-        title="Check payment"
+        title="Verify incoming payment"
         back={false}
         action={
           <button className="v-link" onClick={() => navigate('/payments')}>
@@ -213,7 +213,7 @@ export function Verify({ share, clearShare, reviewRequest }: Props) {
       />
       <div className="space-y-4 px-4 pt-4">
         {success ? (
-          <section className="v-panel space-y-3 text-vp-paid" role="status">
+          <section className="v-panel v-match space-y-3 text-vp-paid" role="status">
             <CircleCheck size={32} />
             <h2 className="text-xl font-bold">{success.title}</h2>
             <p className="text-3xl font-bold text-vp-ink">{formatRupees(success.amount)}</p>
@@ -239,9 +239,13 @@ export function Verify({ share, clearShare, reviewRequest }: Props) {
           <>
             {bill?.method !== 'credit' && (
               <section className="v-panel space-y-3">
-                <h2 className="font-bold">Payment screenshot</h2>
+                <h2 className="flex items-center gap-2 font-bold text-lg tracking-tight">
+                  <ScanLine size={21} className="text-vp-brand" />
+                  Payment screenshot
+                </h2>
                 {claim ? (
                   <div>
+                    <p className="mb-1 text-sm font-semibold text-vp-pending">Unverified amount</p>
                     <strong className="text-3xl">{formatRupees(claim.paise / 100)}</strong>
                     <p className="mt-1 text-sm">
                       Ref ending · {claim.reference.slice(-4)} &nbsp;{' '}
@@ -250,8 +254,11 @@ export function Verify({ share, clearShare, reviewRequest }: Props) {
                   </div>
                 ) : (
                   <p className="text-sm text-vp-ink-2">
-                    Choose a screenshot or share it to Vigil on Android. We read the amount, time and UPI
-                    reference on this device.
+                    {demo
+                      ? 'Try a matching or incorrect reference against the sample credit below.'
+                      : native
+                        ? 'Check the amount, time and UPI reference against a credit alert on your phone.'
+                        : 'This browser can read a screenshot. Use the Android app to compare it with a bank alert.'}
                   </p>
                 )}
                 <input
@@ -267,12 +274,16 @@ export function Verify({ share, clearShare, reviewRequest }: Props) {
                 />
                 <Button
                   block
-                  variant="secondary"
-                  icon={<ImagePlus size={19} />}
+                  variant={claim ? 'secondary' : 'primary'}
+                  icon={<ScanLine size={19} />}
                   disabled={busy}
                   onClick={() => file.current?.click()}
                 >
-                  {claim ? 'Replace screenshot' : 'Choose screenshot'}
+                  {busy && !claim
+                    ? 'Reading screenshot…'
+                    : claim
+                      ? 'Replace screenshot'
+                      : 'Choose screenshot'}
                 </Button>
                 {demo && (
                   <div className="space-y-2">
@@ -324,8 +335,11 @@ export function Verify({ share, clearShare, reviewRequest }: Props) {
                   </select>
                 </label>
               ) : (
-                <div className="v-panel">
-                  <p>No bills are awaiting payment.</p>
+                <div className="border-y border-vp-line py-3">
+                  <p className="font-semibold">No bills are awaiting payment.</p>
+                  <p className="mt-1 text-sm text-vp-ink-2">
+                    Record a UPI sale to link a payment to a bill.
+                  </p>
                   <button className="v-link" onClick={() => navigate('/sell')}>
                     Record a sale
                   </button>
@@ -333,7 +347,7 @@ export function Verify({ share, clearShare, reviewRequest }: Props) {
               )}
               {bill && (
                 <p className="text-sm text-vp-ink-2">
-                  {bill.dayLabel} · {bill.time} ·{' '}
+                  {bill.ref} · {bill.dayLabel} · {bill.time} ·{' '}
                   {bill.items.map((i) => i.qty + ' × ' + i.name).join(', ')}
                 </p>
               )}
@@ -347,7 +361,7 @@ export function Verify({ share, clearShare, reviewRequest }: Props) {
                 {message}
               </div>
             )}
-            {bill?.method !== 'credit' && (
+            {pending.length > 0 && bill?.method !== 'credit' && (
               <>
                 <Button size="lg" block disabled={!claim || !bill || busy} onClick={() => check()}>
                   {busy ? 'Checking…' : message ? 'Check again' : 'Check credit alert'}
@@ -358,33 +372,31 @@ export function Verify({ share, clearShare, reviewRequest }: Props) {
                 </p>
               </>
             )}
-            {!demo && bill?.method !== 'credit' && (
+            {!claim && !bill && (
+              <Link to="/protect" className="v-link flex gap-2 items-center">
+                <ShieldQuestion size={20} />
+                Asked to pay? Check the request
+              </Link>
+            )}
+            {!demo && native && bill?.method !== 'credit' && (
               <section className="v-panel space-y-2">
                 <h3 className="flex items-center gap-2 font-semibold">
-                  <Bell size={18} />{' '}
-                  {native
-                    ? access
-                      ? 'Notification access on'
-                      : 'Notification access off'
-                    : 'Android access required'}
+                  <Bell size={18} /> {access ? 'Notification access on' : 'Notification access off'}
                 </h3>
                 <p className="text-sm text-vp-ink-2">
-                  {native
-                    ? 'Vigil checks supported bank, payment and SMS app notifications. Other messages are ignored. Raw images and text are discarded.'
-                    : 'The browser reads screenshots locally. Only the Android app can compare them to bank alerts.'}
+                  Vigil checks supported bank, payment and SMS alerts on this phone. Other messages are
+                  ignored. Raw images and text are discarded.
                 </p>
-                {native && (
-                  <button
-                    className="v-link flex items-center gap-2"
-                    onClick={() =>
-                      vigil
-                        .openSettings()
-                        .catch(() => setMessage('Open Notification access in Android Settings.'))
-                    }
-                  >
-                    Notification settings <ExternalLink size={15} />
-                  </button>
-                )}
+                <button
+                  className="v-link flex items-center gap-2"
+                  onClick={() =>
+                    vigil
+                      .openSettings()
+                      .catch(() => setMessage('Open Notification access in Android Settings.'))
+                  }
+                >
+                  Notification settings <ExternalLink size={15} />
+                </button>
               </section>
             )}
             {bill &&

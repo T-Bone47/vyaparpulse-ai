@@ -1,3 +1,28 @@
+# Vigil 1.3 • Payment checks and shop screens
+
+[Home](screens/home.png) · [Refund warning](screens/refund.png) · [Call checklist](screens/caller.png) · [Ledger](screens/ledger.png) · [Record sale](screens/sale.png) · [Insights](screens/insights.png)
+
+The Android debug APK uses version code 4 and a verified v2 signature. All eight production assets matched the files inside the APK. Its SHA-256 digest is
+`fc28600a8d695e7601174d87d103680787c96e2baf79f67919eef825081c8736`.
+
+- TypeScript, ESLint, the economics tests and 11 payment and fraud tests passed. The main JavaScript bundle was 561 KB before compression, above the Vite warning threshold.
+- All 12 browser scenarios and the separate shop walkthrough passed in Edge against the production bundle. Checks include maintaining the tapped row's position, returning to the reasons from the sticky header, distinguishing payment direction at 320 px with 125% text, and keeping the collection bar empty when no payments are due.
+- Android lint found no issues. All 11 JVM tests passed, including one template.
+
+## Readability and touch
+
+The browser tests measure the rendered foreground and background, using the [WCAG normal-text contrast threshold](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html). Measured contrast ratios were 13.13 to 1 for Start check, 7.51 to 1 for New sale, 6.32 to 1 for the stop heading and 6.27 to 1 for the review heading. Each verdict uses [text and an icon alongside colour](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html).
+
+The QR picker and both sample controls measured at least 48 by 48 CSS pixels at 390 px viewport width. We used [Android's touch target guidance](https://developer.android.com/guide/topics/ui/accessibility/apps) as the design reference. These checks cover selected elements. Verify system font scaling, TalkBack, one-handed use and visibility in daylight on physical phones.
+
+## Device observations
+
+Two earlier runs lost the Windows emulator while using software graphics. We changed to host graphics with Vulkan disabled. During development, some synthetic screenshots did not yield a complete reference, time and amount. The app showed an unreadable-image message and left the bill pending. The screenshot test still requires the exact reference. The demo test now waits until the sample shop is visible before navigating to Verify. Test more real, consented screenshot formats before relying on recognition in a pilot.
+
+The final APK passed all eight instrumentation tests offline on the Android 15 emulator in 27.283 seconds, with zero skipped. The suite includes seven app tests and one template. All bank and payment events used synthetic inputs.
+
+---
+
 # Vigil 1.2 • Fraud defence checks
 
 [Demonstration guide](FRAUD_DEFENCE.md) · [Android test setup](../ANDROID_SETUP.md)

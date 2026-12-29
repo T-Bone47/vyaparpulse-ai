@@ -13,7 +13,6 @@ import { ManualSaleForm } from '../components/sell/ManualSaleForm';
 import { Surface } from '../components/ui/Surface';
 import { Button } from '../components/ui/Button';
 import { StatusBadge } from '../components/ui/StatusBadge';
-import { PrototypeNote } from '../components/ui/PrototypeNote';
 import { ChangeChips } from '../components/ui/ChangeChips';
 import { sampleParsedSale } from '../data/mockData';
 import { formatRupees, itemSummary } from '../utils/format';
@@ -295,7 +294,6 @@ export function RecordSale() {
     <div className="pb-8">
       <AppBar
         title="Record sale"
-        subtitle={phase === 'saved' ? 'Saved' : 'Speak or tap — whatever is quicker'}
         back={false}
         action={
           offline ? (
@@ -364,11 +362,11 @@ export function RecordSale() {
             />
 
             {phase === 'idle' ? (
-              <PrototypeNote>
+              <p className="text-center text-sm text-vp-ink-2">
                 {mode === 'live'
-                  ? 'Tap the microphone to use your speech service, or enter the items manually.'
+                  ? 'Voice entry uses your speech service. Review the bill before saving.'
                   : 'In this demo, tap the mic to replay a sample sale.'}
-              </PrototypeNote>
+              </p>
             ) : null}
             {voiceError ? (
               <div className="rounded-vp border border-red-200 bg-red-50 p-4 text-center">

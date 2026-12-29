@@ -176,7 +176,7 @@
 /* Shared press feedback so every tappable surface responds the same way. */
 .vp-press {
   transition:
-    transform 0.12s ease,
+    transform 0.16s cubic-bezier(0.23, 1, 0.32, 1),
     background-color 0.12s ease;
 }
 .vp-press:active {

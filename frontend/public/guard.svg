@@ -1,0 +1,35 @@
+<svg viewBox="0 0 228 228" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="edge" x1=".2" y1=".05" x2=".82" y2=".94">
+      <stop stop-color="#eef8ff"/><stop offset=".25" stop-color="#9595ff"/>
+      <stop offset=".54" stop-color="#4540df"/><stop offset=".74" stop-color="#5b75ff"/><stop offset="1" stop-color="#85ffee"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2=".8" y2="1">
+      <stop stop-color="#b1cdff"/><stop offset=".32" stop-color="#7974fd"/>
+      <stop offset=".64" stop-color="#4337d1"/><stop offset="1" stop-color="#101560"/>
+    </linearGradient>
+    <linearGradient id="glint" x1=".3" y1="0" x2=".7" y2="1">
+      <stop stop-color="#fff"/><stop offset=".53" stop-color="#acaaff" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#89f8ff"/>
+    </linearGradient>
+    <path id="plate" d="M110 42Q114 40 118 42Q144 58 171 63Q176 64 176 70V103Q176 157 118 189Q114 191 110 189Q52 157 52 103V70Q52 64 57 63Q84 58 110 42Z"/>
+  </defs>
+  <g stroke="#b7bdff" stroke-opacity=".28">
+    <circle cx="114" cy="114" r="87"/>
+    <circle cx="114" cy="114" r="97" stroke-dasharray="1 6.61" stroke-width="4"/>
+    <circle cx="114" cy="114" r="112"/>
+    <path d="M114 0V16M114 212V228M0 114H16M212 114H228"/>
+  </g>
+  <circle cx="36" cy="75" r="3.5" fill="#71f9e1"/>
+  <circle cx="178" cy="173" r="3" fill="#cacbff"/>
+  <g transform="rotate(10 114 114)">
+    <use href="#plate" transform="translate(4 6)" fill="#191580" stroke="#7c8cff" stroke-width="1.4"/>
+    <use href="#plate" fill="url(#edge)" stroke="url(#glint)" stroke-width="2"/>
+    <use href="#plate" transform="translate(11.4 11.4) scale(.9)" fill="url(#glass)" stroke="url(#glint)" stroke-width="2"/>
+    <path d="M114 51Q138 65 169 70V104Q169 151 114 181Z" fill="#121055" opacity=".2"/>
+    <path d="M73 109Q114 56 155 109Q114 162 73 109Z" fill="#f4fcff"/>
+    <circle cx="114" cy="109" r="19" fill="#221e80"/>
+    <circle cx="114" cy="109" r="10.5" fill="#7bffe4"/>
+    <circle cx="121" cy="102" r="4" fill="white"/>
+  </g>
+</svg>

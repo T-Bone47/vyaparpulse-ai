@@ -1,4 +1,4 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import { House, BookOpen, ScanLine, ShoppingBag, ChartNoAxesCombined } from 'lucide-react';
 const tabs = [
   { to: '/', label: 'Home', Icon: House },
@@ -8,11 +8,19 @@ const tabs = [
   { to: '/insights', label: 'Insights', Icon: ChartNoAxesCombined },
 ];
 export function BottomNav() {
+  const checking = useLocation().pathname === '/protect';
   return (
     <nav aria-label="Main" className="v-nav">
       {tabs.map(({ to, label, Icon }) => (
-        <NavLink key={to} to={to} end>
-          <Icon size={23} strokeWidth={1.9} />
+        <NavLink
+          key={to}
+          to={to}
+          end
+          className={checking && to === '/verify' ? 'current-section' : undefined}
+        >
+          <span>
+            <Icon size={22} strokeWidth={1.9} />
+          </span>
           {label}
         </NavLink>
       ))}

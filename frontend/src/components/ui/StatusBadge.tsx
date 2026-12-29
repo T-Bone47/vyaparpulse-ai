@@ -22,7 +22,7 @@ export const statusMeta: Record<StatusKey, StatusMeta> = {
     text: 'text-vp-paid',
     bg: 'bg-vp-paid-soft',
     border: 'border-vp-paid-line',
-    dot: 'bg-vp-paid'
+    dot: 'bg-vp-paid',
   },
   matched: {
     label: 'Matched',
@@ -30,7 +30,7 @@ export const statusMeta: Record<StatusKey, StatusMeta> = {
     text: 'text-vp-paid',
     bg: 'bg-vp-paid-soft',
     border: 'border-vp-paid-line',
-    dot: 'bg-vp-paid'
+    dot: 'bg-vp-paid',
   },
   verified: {
     label: 'Verified',
@@ -38,7 +38,7 @@ export const statusMeta: Record<StatusKey, StatusMeta> = {
     text: 'text-vp-brand',
     bg: 'bg-vp-brand-soft',
     border: 'border-vp-brand-line',
-    dot: 'bg-vp-brand'
+    dot: 'bg-vp-brand',
   },
   partial: {
     label: 'Part paid',
@@ -46,7 +46,7 @@ export const statusMeta: Record<StatusKey, StatusMeta> = {
     text: 'text-vp-pending',
     bg: 'bg-vp-pending-soft',
     border: 'border-vp-pending-line',
-    dot: 'bg-vp-pending'
+    dot: 'bg-vp-pending',
   },
   pending: {
     label: 'Pending',
@@ -54,7 +54,7 @@ export const statusMeta: Record<StatusKey, StatusMeta> = {
     text: 'text-vp-pending',
     bg: 'bg-vp-pending-soft',
     border: 'border-vp-pending-line',
-    dot: 'bg-vp-pending'
+    dot: 'bg-vp-pending',
   },
   needsReview: {
     label: 'Needs review',
@@ -62,7 +62,7 @@ export const statusMeta: Record<StatusKey, StatusMeta> = {
     text: 'text-vp-review',
     bg: 'bg-vp-review-soft',
     border: 'border-vp-review-line',
-    dot: 'bg-vp-review'
+    dot: 'bg-vp-review',
   },
   unmatched: {
     label: 'Unmatched',
@@ -70,7 +70,7 @@ export const statusMeta: Record<StatusKey, StatusMeta> = {
     text: 'text-vp-review',
     bg: 'bg-vp-review-soft',
     border: 'border-vp-review-line',
-    dot: 'bg-vp-review'
+    dot: 'bg-vp-review',
   },
   failed: {
     label: 'Failed',
@@ -78,8 +78,8 @@ export const statusMeta: Record<StatusKey, StatusMeta> = {
     text: 'text-vp-danger',
     bg: 'bg-vp-danger-soft',
     border: 'border-vp-danger-line',
-    dot: 'bg-vp-danger'
-  }
+    dot: 'bg-vp-danger',
+  },
 };
 
 interface StatusBadgeProps {
@@ -94,15 +94,15 @@ export function StatusBadge({ status, note, size = 'sm', className = '' }: Statu
   const { Icon } = meta;
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-1.5 rounded-vp-sm border px-2 py-1 font-semibold ${
-      meta.bg} ${
-      meta.border} ${meta.text} ${size === 'sm' ? 'text-vp-small' : 'text-vp-body'} ${className}`}>
-      
-      <Icon size={size === 'sm' ? 14 : 16} strokeWidth={2.4} aria-hidden="true" />
-      <span className="whitespace-nowrap">
+      className={`inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-vp-sm border px-2 py-1 font-semibold ${
+        meta.bg
+      } ${meta.border} ${meta.text} ${size === 'sm' ? 'text-vp-small' : 'text-vp-body'} ${className}`}
+    >
+      <Icon size={size === 'sm' ? 14 : 16} className="shrink-0" strokeWidth={2.4} aria-hidden="true" />
+      <span className="break-words min-w-0">
         {meta.label}
-        {note ? <span className="font-medium opacity-80"> · {note}</span> : null}
+        {note ? <span className="font-medium"> · {note}</span> : null}
       </span>
-    </span>);
-
+    </span>
+  );
 }

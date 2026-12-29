@@ -117,7 +117,7 @@ export function assess(raw: string, context: Context = {}) {
   if (receiving && authorize)
     add(
       'receive',
-      'You are expecting money. Approving a payment, scanning a payment QR or entering a UPI PIN can send money out instead.',
+      'Expecting money? Decline the request. Approving a payment, scanning a payment QR or entering a UPI PIN can send money out instead.',
     );
   if (secret)
     add(

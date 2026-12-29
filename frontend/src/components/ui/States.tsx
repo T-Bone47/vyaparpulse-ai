@@ -142,14 +142,8 @@ export function LearningState({
   return (
     <EmptyState
       icon={<Sparkles size={22} strokeWidth={2.3} />}
-      title="We’re learning your business"
-      body="Record sales on three different days in the last week to unlock these insights."
-      bullets={[
-      'Revenue trends',
-      'Business Health',
-      'Revenue forecast',
-      'Financial profile']
-      }
+      title="See how your sales change"
+      body="Record sales on three different days in a week to see trends, forecasts and your financial profile."
       actionLabel={actionLabel}
       onAction={onAction} />);
 
