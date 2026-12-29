@@ -4,7 +4,9 @@ import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-ro
 import { AppProvider, useApp } from './contexts/AppContext';
 import { BottomNav } from './components/shell/BottomNav';
 import { Verify } from './pages/Verify';
-import { native, vigil } from './services/recognition';
+import { looksLikeRequest } from './services/fraud';
+import { BeforePay } from './pages/BeforePay';
+import { native, vigil, type SharedItem } from './services/recognition';
 import { SyncStatus } from './components/shell/SyncStatus';
 import { PageTransition } from './components/shell/PageTransition';
 
@@ -36,7 +38,7 @@ interface AppProps {
 
 export function App({ dataState = 'ready', offline = false }: AppProps) {
   const [demo, setDemo] = React.useState(false);
-  const [share, setShare] = React.useState<SharedImage>();
+  const [share, setShare] = React.useState<SharedItem>();
   return (
     <BrowserRouter>
       <AppProvider
@@ -52,8 +54,7 @@ export function App({ dataState = 'ready', offline = false }: AppProps) {
   );
 }
 
-type SharedImage = { text?: string; error?: string };
-function Shell({ share, setShare }: { share?: SharedImage; setShare: (s?: SharedImage) => void }) {
+function Shell({ share, setShare }: { share?: SharedItem; setShare: (s?: SharedItem) => void }) {
   const location = useLocation();
   const { loading, storageError, reload, mode, switchMode } = useApp();
   const navigate = useNavigate();
@@ -63,13 +64,14 @@ function Shell({ share, setShare }: { share?: SharedImage; setShare: (s?: Shared
     let active = true;
     const receive = async () => {
       if (!active) return;
-      const pending = await vigil
+      const pending: SharedItem = await vigil
         .takeShare()
         .catch(() => ({ text: undefined, error: 'Cannot read shared image.' }));
       if (!active || (!pending.text && !pending.error)) return;
       setShare(pending);
       if (mode === 'demo') switchMode();
-      navigate('/verify');
+      const protect = pending.message || pending.alert || looksLikeRequest(pending.text ?? '');
+      navigate(protect ? '/protect' : '/verify');
     };
     const subscription = vigil.addListener('shareReady', receive);
     void receive();
@@ -79,7 +81,7 @@ function Shell({ share, setShare }: { share?: SharedImage; setShare: (s?: Shared
     };
   }, [loading, storageError, mode]);
   React.useEffect(() => {
-    if (location.pathname !== '/verify') setShare(undefined);
+    if (location.pathname !== '/verify' && location.pathname !== '/protect') setShare(undefined);
   }, [location.pathname]);
 
   React.useEffect(() => {
@@ -123,10 +125,23 @@ function Shell({ share, setShare }: { share?: SharedImage; setShare: (s?: Shared
         <main ref={scrollRef} className="vp-scroll relative flex-1 overflow-y-auto">
           <PageTransition key={location.pathname}>
             <Routes location={location}>
+              <Route
+                path="/protect"
+                element={<BeforePay share={share} clearShare={() => setShare(undefined)} />}
+              />
               <Route path="/" element={<Home />} />
               <Route
                 path="/verify"
-                element={<Verify share={share} clearShare={() => setShare(undefined)} />}
+                element={
+                  <Verify
+                    reviewRequest={(text) => {
+                      setShare({ text, message: true });
+                      navigate('/protect');
+                    }}
+                    share={share}
+                    clearShare={() => setShare(undefined)}
+                  />
+                }
               />
               <Route path="/sell" element={<RecordSale />} />
               <Route path="/ledger" element={<Ledger />} />

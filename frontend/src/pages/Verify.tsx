@@ -6,11 +6,16 @@ import { Button } from '../components/ui/Button';
 import { useApp } from '../contexts/AppContext';
 import { native, vigil, recognizeImage } from '../services/recognition';
 import { matchingCredit, readClaim, evidenceId, type Claim } from '../services/verification';
+import { looksLikeRequest } from '../services/fraud';
 import { formatRupees } from '../utils/format';
-type Props = { share?: { text?: string; error?: string }; clearShare: () => void };
+type Props = {
+  reviewRequest: (text: string) => void;
+  share?: { text?: string; error?: string };
+  clearShare: () => void;
+};
 const sampleReference = '612345674821';
 const noMatch = 'No matching credit alert found. Check your bank app before handing over goods.';
-export function Verify({ share, clearShare }: Props) {
+export function Verify({ share, clearShare, reviewRequest }: Props) {
   const { mode, transactions, settle, used, impact } = useApp();
   const demo = mode === 'demo';
   const [params] = useSearchParams();
@@ -72,6 +77,10 @@ export function Verify({ share, clearShare }: Props) {
   }
   function receive(text: string) {
     reset();
+    if (looksLikeRequest(text)) {
+      reviewRequest(text);
+      return;
+    }
     const parsed = readClaim(text);
     setClaim(parsed);
     if (!parsed)

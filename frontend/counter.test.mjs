@@ -139,3 +139,46 @@ test('Udhaar cash repayment needs confirmation and survives reopening with a cas
   await p.getByText('Cash repayment', { exact: true }).click();
   await p.getByText('Udhaar paid in cash', { exact: true }).waitFor();
 });
+
+test('before paying, stop a fake refund, check a caller and compare an invoice without touching the ledger', async (t) => {
+  const p = await browser.newPage({ viewport: { width: 360, height: 740 }, reducedMotion: 'reduce' });
+  t.after(() => p.close());
+  p.setDefaultTimeout(3500);
+  await p.goto(process.env.VIGIL_URL || 'http://127.0.0.1:5417/');
+  await link(p, 'Check before paying');
+  await button(p, 'Refund request').click();
+  await p.getByRole('heading', { name: 'Stop. Do not pay.' }).waitFor();
+  await p.getByText(/send money out instead/).waitFor();
+  await button(p, 'Clear check').click();
+  await p.getByLabel('Someone is guiding me on a call').check();
+  await p.getByLabel('I am being rushed or threatened').check();
+  await p.getByText(/Hang up/).waitFor();
+  await button(p, 'Clear check').click();
+  await fill(p, 'Payment request or message', 'upi://pay?pa=other%40bank&am=50');
+  await p.getByRole('heading', { name: 'Pause and verify' }).waitFor();
+  await p.getByText('Compare with your invoice').click();
+  await fill(p, 'Expected UPI ID', 'shop@bank');
+  await p.getByText(/UPI ID differs/).waitFor();
+  await p.reload();
+  assert.equal(await p.getByLabel('Payment request or message').inputValue(), '');
+  await link(p, 'Home');
+  await p.getByText('No bills yet').waitFor();
+});
+
+test('read a UPI payment QR locally without navigation or authorisation', async (t) => {
+  const { default: QR } = await import('qrcode');
+  const p = await browser.newPage({ viewport: { width: 360, height: 740 }, reducedMotion: 'reduce' });
+  t.after(() => p.close());
+  p.setDefaultTimeout(5000);
+  await p.goto(process.env.VIGIL_URL || 'http://127.0.0.1:5417/');
+  await link(p, 'Check before paying');
+  const uri = 'upi://pay?pa=testshop%40bank&am=2500&tn=refund';
+  const buffer = await QR.toBuffer(uri, { width: 540 });
+  await p
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'payment.png', mimeType: 'image/png', buffer });
+  await p.getByRole('heading', { name: 'Stop. Do not pay.' }).waitFor();
+  await p.getByText('₹2,500 · testshop@bank').waitFor();
+  assert.equal(new URL(p.url()).pathname, '/protect');
+  assert.equal(await p.locator('a[href^="upi:"]').count(), 0);
+});

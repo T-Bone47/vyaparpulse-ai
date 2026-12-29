@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import {
   ScanLine,
+  ShieldCheck,
   Plus,
   ArrowUpRight,
   ReceiptText,
@@ -49,6 +50,18 @@ export function Home() {
           <ChevronRight size={15} />
         </button>
       </header>
+      <Link
+        to="/protect"
+        aria-label="Check before paying"
+        className="mb-6 flex gap-3 items-center rounded-vp bg-vp-ink text-white px-4 py-4"
+      >
+        <ShieldCheck size={32} className="shrink-0 text-[#ff8469]" />
+        <div className="flex-1">
+          <h2 className="font-bold text-lg leading-6">Check before paying</h2>
+          <p className="mt-1 text-sm text-[#e6e1d9]">Spot fake requests and suspicious calls</p>
+        </div>
+        <ChevronRight size={20} className="shrink-0" />
+      </Link>
       <section aria-label="Sales today" className="mb-6">
         <p className="v-eyebrow">
           Today's sales · {new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}

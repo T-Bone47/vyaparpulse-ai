@@ -1,10 +1,27 @@
 # Vigil
 
-Vigil combines Vyapar Pulse billing and customer accounts, Saksham shop insights and a UPI payment check in one Android and web app. This hackathon branch starts from IQOO at `045805c`.
+**Real time payment fraud defence for small merchants.** Vigil flags suspicious payment requests before the merchant approves them. It also helps the merchant check incoming credits before handing over goods. The Android app combines these checks with Vyapar Pulse billing and Saksham inventory insights.
 
-[Download the Android debug APK](https://github.com/T-Bone47/vyaparpulse-ai/raw/refs/heads/feature/vigil-prototype/app-debug.apk) · [Android setup and device checks](ANDROID_SETUP.md) · [Browser development and testing](frontend/README.md)
+[Download the Android debug APK](https://github.com/T-Bone47/vyaparpulse-ai/raw/refs/heads/feature/vigil-prototype/app-debug.apk) · [Android setup](ANDROID_SETUP.md) · [Browser testing](frontend/README.md) · [Test report](docs/VIGIL_QA.md)
 
-See the [1.1 test report](docs/VIGIL_QA.md) for tested scenarios and remaining device checks.
+## Show the fraud defence in 90 seconds
+
+[Judge walkthrough and pilot checklist](docs/FRAUD_DEFENCE.md)
+
+1. On Home open **Check before paying → Refund request**. Show the ₹2,500 amount, the warning and the explanation of why an approval could send money out.
+2. Tap **Clear check → Bank caller**. Show the screen-sharing and impersonation warning. Clear it and tick the call and pressure boxes together to see the advice change as the caller's instructions change.
+3. Paste `upi://pay?pa=other%40bank&am=450.05` in the checker. Expand **Compare with your invoice** and enter `shop@bank` and `450.50`. The checker flags both differences. It never launches the link or asks for a PIN. Use synthetic details for the demo.
+4. For the merchant receiving money, return to Home and use the separate [incoming credit demo](#show-the-payment-check-in-a-minute).
+
+## Before you pay
+
+Share a text request to Vigil on Android, paste it, or use **Read screenshot or QR** to select a payment image. The picker checks for a QR first, then falls back to text recognition. A payment QR supplies the encoded details. Verify them against an independent bill. Android image sharing uses text recognition. Images that look like collect requests go to the warning screen. Other shared images go to incoming payment verification.
+
+The check uses local rules, including selected Hindi and Hinglish phrases. It has no caller identity database and never listens to calls. Use the checklist to describe pressure, requests for private codes or an expected incoming payment. **Cannot verify** means insufficient evidence. No result guarantees a legitimate payment. Use **Clear check** to discard the current input.
+
+For optional background warnings on Android, open **Check before paying**. Under **Request warnings**, open notification access, enable Vigil in system settings, return, tap **Enable warnings** and allow notifications. A supported payment app's visible collect request can trigger a generic warning. No sender, amount or payment link appears in that notification. Tap it to review the risk. Android notification access is broad. You can turn off warnings independently or revoke access to stop both notification checks. Delivery depends on the app package, visible wording, device settings and OS restrictions. Vigil cannot intercept or block a transfer in another app.
+
+The safety guidance draws on the [RBI fraud awareness booklet](https://www.rbi.org.in/commonman/Upload/english/Content/PDFs/English%20BEAWARE.pdf), [NPCI UPI FAQ](https://www.npci.org.in/what-we-do/upi/faqs) and [India's National Cyber Crime Reporting Portal](https://cybercrime.gov.in/).
 
 ## What's new in 1.1
 

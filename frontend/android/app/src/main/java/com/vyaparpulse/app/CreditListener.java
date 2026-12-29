@@ -51,6 +51,7 @@ public final class CreditListener extends NotificationListenerService {
                 source += " SMS";
             } else {
                 body = title + " " + content(note);
+                if (RequestWarning.inspect(this, body)) return;
             }
             Credit credit = CreditParser.parse(source, body, entry.getPostTime());
             if (credit == null) return;

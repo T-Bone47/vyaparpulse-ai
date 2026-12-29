@@ -41,7 +41,7 @@ For locally running test services, configure the [frontend variables](frontend/R
 Use a disposable Android 15 emulator with a current WebView. Run from
 `frontend/android` after the build. Install the debug app first. Open
 **Verify → Notification settings** and enable Vigil on the test emulator
-to exercise the delayed-credit test. Turn off emulator Wi-Fi and mobile data
+to exercise the delayed-credit test. Allow Vigil to post notifications in Android app settings for the warning test. Leave the in-app request warning switch off before starting the test. Turn off emulator Wi-Fi and mobile data
 for the offline run. Use the emulator's serial from `adb devices`.
 
 ```powershell
@@ -51,7 +51,7 @@ adb -s $serial install -r app/build/outputs/apk/androidTest/debug/app-debug-andr
 adb -s $serial shell am instrument -w -e disposable true com.vigil.merchant.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-Expect six tests with no skips on the configured emulator. The suite opens
+Expect eight tests with no skips on the configured emulator. The suite opens
 the real app, creates synthetic shop records, checks Android Back, shares a
 generated payment image on launch and again while open, and exercises the
 sample payment and credit repayment flows. The shared image is removed after
@@ -60,6 +60,6 @@ in-memory window in the instrumentation process. It does not exercise a bank
 app or carrier. No test trigger ships in the merchant APK.
 
 The shop-writing scenarios require the disposable flag and an emulator.
-The delayed-credit scenario additionally requires notification access.
+The delayed-credit and request-warning scenarios additionally require notification access. The warning scenario posts a generic test notification on the emulator, opens it and turns off warnings.
 Revoke it from Android settings after the test. Use the physical device
 walkthrough above before relying on device-specific alerts, speech or camera input.

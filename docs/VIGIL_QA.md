@@ -1,3 +1,20 @@
+# Vigil 1.2 • Fraud defence checks
+
+[Demonstration guide](FRAUD_DEFENCE.md) · [Android test setup](../ANDROID_SETUP.md)
+
+The Android debug APK uses version code 3. Its SHA-256 digest is
+`e23ffb6b8482e016646240133197e1a2b52869340e24a26e0dedb78f7f14b136`.
+The v2 APK signature verified, and the seven bundled web assets matched the production build.
+
+- Android lint found no issues. Ten JVM parser and credit-window tests passed, plus the template test.
+- The production browser run passed nine counter scenarios, the shop walkthrough, 11 payment and fraud tests, 96 economics checks and the live economics assertions. These include reading a generated UPI QR without opening the URI and changing an assessment as a merchant describes a call.
+- All eight instrumentation tests passed offline on the Android 15 emulator in 35.839 seconds (seven app tests and one template). In the first run a Pixel Launcher system dialog took focus during the Back test. After dismissing it, we reran the full suite with the same APK.
+- The Android instrumentation suite includes text sharing, a sample impersonation call, a real Android notification generated from synthetic input, and inspection of the notification body for sender and amount leakage. It also exercises the previous image-sharing, bill, Back and reconciliation flows.
+
+The emulator uses test records. The notification test supplies synthetic text to the same inspection method used by the listener. It confirms how Vigil handles that input. It does not measure how often real payment apps expose useful text, how often scams are detected, or whether a user will see a notification before paying. The previous service results below belong to 1.1.
+
+---
+
 # Vigil 1.1 test report
 
 The Android demo runs with local storage. The tests use synthetic records and an isolated emulator. The optional services were exercised separately against disposable databases.

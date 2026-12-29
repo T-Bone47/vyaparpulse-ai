@@ -230,4 +230,56 @@ public class VigilDeviceTest {
             resolver.delete(uri, null, null);
         }
     }
+
+    @Test public void sharedCollectMessageAndImpersonationCallStopBeforePayment() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        Intent message = new Intent(context, MainActivity.class).setAction(Intent.ACTION_SEND)
+            .setType("text/plain").putExtra(Intent.EXTRA_TEXT,
+                "Approve this collect request for INR 2,500 to receive your refund")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try (ActivityScenario<MainActivity> s = ActivityScenario.launch(message)) {
+            see(s, "Stop. Do not pay.");
+            see(s, "send money out instead");
+            tap(s, "Clear check");
+            tap(s, "Bank caller");
+            see(s, "Hang up");
+            tap(s, "Clear check");
+            see(s, "Try a sample");
+        }
+    }
+
+    @Test public void warningIsOptInAndOpensReviewWithoutTheOriginalMessage() throws Exception {
+        requireTestShop();
+        Context ctx = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        org.junit.Assume.assumeTrue(CreditListener.enabled(ctx) && RequestWarning.allowed(ctx));
+        android.app.NotificationManager manager = ctx.getSystemService(android.app.NotificationManager.class);
+        try (ActivityScenario<MainActivity> s = ActivityScenario.launch(MainActivity.class)) {
+            waitFor(s,"document.querySelector('a[href=\"/protect\"]')");
+            evaluate(s,"document.querySelector('a[href=\"/protect\"]').click()");
+            tap(s, "Enable warnings");
+            see(s, "Turn off warnings");
+            // Only the input is synthetic. Exercise the production parser, OS notification and tap.
+            RequestWarning.inspect(ctx, "Payment request from TEST_PERSON for INR 8100");
+            android.app.Notification posted = null;
+            for (int i=0; i<30 && posted==null; i++) {
+                for (android.service.notification.StatusBarNotification n : manager.getActiveNotifications()) {
+                    if(n.getId()==RequestWarning.ID) posted=n.getNotification();
+                }
+                if(posted==null) SystemClock.sleep(100);
+            }
+            assertNotNull("Missing collect warning", posted);
+            String body = posted.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString();
+            assertFalse(body.contains("TEST_PERSON") || body.contains("8100"));
+            tap(s,"Home");
+            see(s,"My shop");
+            posted.contentIntent.send();
+            see(s,"Payment app warning");
+            see(s,"Pause and verify");
+            tap(s,"Turn off warnings");
+            see(s,"Enable warnings");
+            assertFalse(RequestWarning.enabled(ctx));
+        } finally {
+            RequestWarning.setEnabled(ctx,false);
+        }
+    }
 }

@@ -1,6 +1,11 @@
 package com.vyaparpulse.app;
 
 import android.content.Intent;
+import android.Manifest;
+import android.os.Build;
+import android.net.Uri;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 import android.app.Activity;
 import android.speech.RecognizerIntent;
 import androidx.activity.result.ActivityResult;
@@ -8,7 +13,6 @@ import com.getcapacitor.annotation.ActivityCallback;
 import java.util.ArrayList;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.net.Uri;
 import android.provider.Settings;
 import android.util.Base64;
 import androidx.core.content.IntentCompat;
@@ -31,7 +35,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 
-@CapacitorPlugin(name = "Vigil")
+@CapacitorPlugin(name = "Vigil", permissions = {
+    @Permission(alias = "warnings", strings = { Manifest.permission.POST_NOTIFICATIONS })
+})
 public final class VigilPlugin extends Plugin {
     private static final int MAX_BYTES = 12 * 1024 * 1024;
     private static final String READ_ERROR = "Could not read this image. Try a clear screenshot under 12 MB.";
@@ -68,7 +74,35 @@ public final class VigilPlugin extends Plugin {
     public void getStatus(PluginCall call) {
         boolean enabled = CreditListener.enabled(getContext());
         if (!enabled) CreditListener.credits.clear();
-        call.resolve(new JSObject().put("enabled", enabled));
+        call.resolve(new JSObject().put("enabled", enabled)
+            .put("alerts", RequestWarning.enabled(getContext()))
+            .put("allowed", RequestWarning.allowed(getContext())));
+    }
+
+    @PluginMethod
+    public void setAlerts(PluginCall call) {
+        boolean enable = Boolean.TRUE.equals(call.getBoolean("enabled"));
+        RequestWarning.setEnabled(getContext(), enable);
+        if (enable && Build.VERSION.SDK_INT >= 33 && !RequestWarning.allowed(getContext())) {
+            requestPermissionForAlias("warnings", call, "onWarningPermission");
+        } else getStatus(call);
+    }
+
+    @PermissionCallback
+    private void onWarningPermission(PluginCall call) {
+        getStatus(call);
+    }
+
+    @PluginMethod
+    public void openAlerts(PluginCall call) {
+        try {
+            Intent settings = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:" + getContext().getPackageName()));
+            getActivity().startActivity(settings);
+            call.resolve();
+        } catch (RuntimeException unsupported) {
+            call.reject("Open notification settings for Vigil.");
+        }
     }
 
     @PluginMethod
@@ -101,9 +135,28 @@ public final class VigilPlugin extends Plugin {
     // BridgeActivity forwards both the startup intent and subsequent singleTask intents here.
     @Override
     protected void handleOnNewIntent(Intent intent) {
+        if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+        boolean alert = RequestWarning.ACTION.equals(intent.getAction());
+        boolean message = Intent.ACTION_SEND.equals(intent.getAction()) && "text/plain".equals(intent.getType());
+        if (alert || message) {
+            if (message && !intent.hasExtra(Intent.EXTRA_TEXT)) return;
+            ++shareId;
+            if (getActivity().getIntent() == intent) getActivity().setIntent(intent.cloneFilter());
+            JSObject result = new JSObject().put("message", true).put("alert", alert);
+            try {
+                CharSequence value = alert ? "Payment request" : intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+                if (value == null || value.length() == 0 || value.length() > 8192) {
+                    result.put("error", "Share a shorter payment request or paste it here.");
+                } else result.put("text", value.toString());
+            } catch (RuntimeException malformed) {
+                result.put("error", "Could not read the shared request.");
+            }
+            pending.set(result);
+            notifyListeners("shareReady", new JSObject(), true);
+            return;
+        }
         if (!Intent.ACTION_SEND.equals(intent.getAction()) || intent.getType() == null
-            || !intent.getType().startsWith("image/")
-            || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+            || !intent.getType().startsWith("image/")) return;
         // A recreated Activity keeps the routing information but has no payload to replay.
         if (!intent.hasExtra(Intent.EXTRA_STREAM) && intent.getClipData() == null) return;
         int id = ++shareId;

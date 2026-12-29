@@ -103,4 +103,16 @@ public class CreditParserTest {
             assertNull(state, CreditParser.parse("SBI", ALERT + " " + state, NOW));
         }
     }
+
+    @Test public void paymentRequestWarningsAvoidReceiptsAndCompletedRequests() {
+        for (String body : new String[]{"Payment request from Ana","You have a collect request",
+                "Ravi has requested ₹500", "Approve the UPI mandate", "UPI request to pay Rs 400"}) {
+            assertTrue(body, RequestWarning.isRequest(body));
+        }
+        for (String body : new String[]{ALERT, "Collect request expired", "You declined a payment request",
+                "Payment request completed", "OTP for login", "₹10 received", "Your payment request was accepted",
+                "You requested ₹200 from Ravi"}) {
+            assertFalse(body, RequestWarning.isRequest(body));
+        }
+    }
 }
