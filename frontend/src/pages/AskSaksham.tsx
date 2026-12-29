@@ -1,19 +1,9 @@
-import {native,vigil} from '../services/recognition'
+import {startDictation, type Dictation} from '../services/offlineVoiceAdapter';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, Mic, MicOff, ChevronRight, Zap, Package, TrendingUp, DollarSign, HelpCircle } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
-interface SpeechInput {
-  lang: string;
-  onend: () => void;
-  onerror: () => void;
-  onresult: (event: { results: SpeechRecognitionResultList }) => void;
-  start(): void;
-  abort(): void;
-}
-type SpeechConstructor = new () => SpeechInput;
-
 /**
  * Ask SAKSHAM Screen
  * ==================
@@ -52,53 +42,32 @@ export function AskSaksham() {
   const response = React.useMemo(() => asked ? askSaksham(asked) : null, [asked, askSaksham]);
   const [listening, setListening] = React.useState(false);
   const [voiceError, setVoiceError] = React.useState('');
-  const recognitionRef = React.useRef<SpeechInput | null>(null);
+  const recognitionRef = React.useRef<Dictation | null>(null);
   React.useEffect(() => () => recognitionRef.current?.abort(), []);
 
+  function stopVoice(){
+    recognitionRef.current?.abort();
+    recognitionRef.current=null;
+    setListening(false);
+    setVoiceError('');
+  }
   function handleAsk(text: string) {
     if (!text.trim()) return;
-    setVoiceError('');
+    stopVoice();
+    setQuery(text.trim());
     setAsked(text.trim());
   }
 
   function handleVoice() {
-    if (listening) {
-      recognitionRef.current?.abort();
-      recognitionRef.current = null;
+    if(listening)return stopVoice();
+    const failed=()=>{
       setListening(false);
-      return;
-    }
-    if(native){
-      setListening(true)
-      void vigil.dictate().then(({text})=>{setQuery(text);handleAsk(text)})
-        .catch(()=>setVoiceError('Voice unavailable. Please type your question.'))
-        .finally(()=>setListening(false))
-      return
-    }
-    const browser = window as Window & { SpeechRecognition?: SpeechConstructor; webkitSpeechRecognition?: SpeechConstructor };
-    const Speech = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
-    if (!Speech) return setVoiceError('Voice input is unavailable here. Please type your question.');
-    const failed = () => {
-      setListening(false);
-      setVoiceError('Could not hear your question. Check microphone access or type below.');
+      setVoiceError('Could not hear your question. Check speech access or type your question.');
     };
-    try {
-      const rec = new Speech();
-      rec.lang = 'en-IN';
-      rec.onend = () => setListening(false);
-      rec.onresult = event => {
-        const transcript = event.results[0][0].transcript;
-        setQuery(transcript);
-        handleAsk(transcript);
-      };
-      rec.onerror = () => { if (recognitionRef.current === rec) failed(); };
-      recognitionRef.current = rec;
-      setVoiceError('');
-      setListening(true);
-      rec.start();
-    } catch {
-      failed();
-    }
+    setVoiceError('');
+    setListening(true);
+    try{recognitionRef.current=startDictation(handleAsk,failed)}
+    catch{failed()}
   }
 
   return (
@@ -137,7 +106,7 @@ export function AskSaksham() {
                 placeholder={'What should I buy tomorrow?\nnaalaiku stock vaanganum?\nkal kya kharidna chahiye?'}
                 rows={3}
                 value={query}
-                onChange={(e) => { setQuery(e.target.value); setAsked(''); }}
+                onChange={(e) => { stopVoice(); setQuery(e.target.value); setAsked(''); }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
@@ -213,7 +182,7 @@ export function AskSaksham() {
                 return (
                   <motion.button
                     key={q.label}
-                    onClick={() => { setQuery(q.label); handleAsk(q.label); }}
+                    onClick={() => { handleAsk(q.label); }}
                     className="flex items-start gap-2.5 p-3.5 rounded-2xl border text-left active:scale-97 transition-transform"
                     style={{ background: colors.bg, borderColor: colors.border }}
                     initial={{ opacity: 0, y: 10 }}
@@ -274,7 +243,7 @@ export function AskSaksham() {
 
               {/* Ask again */}
               <button
-                onClick={() => { setAsked(''); setQuery(''); }}
+                onClick={() => { stopVoice(); setAsked(''); setQuery(''); }}
                 className="w-full py-3 text-sm font-semibold text-vp-ink-2 text-center"
               >
                 Ask another question →

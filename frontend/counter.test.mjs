@@ -281,3 +281,111 @@ test('empty ledger has no outstanding bar and payment actions and verdicts remai
   const review = await contrast(report.getByRole('heading'), report);
   t.diagnostic(JSON.stringify({ start, sale, stop, review }));
 });
+
+async function voiceShop(t) {
+  const p = await browser.newPage({ viewport: { width: 360, height: 740 }, reducedMotion: 'reduce' });
+  t.after(() => p.close());
+  p.setDefaultTimeout(6000);
+  await p.addInitScript(() => {
+    window.SpeechRecognition = class {
+      start() {
+        window.speech = this;
+      }
+      stop() {}
+      abort() {}
+    };
+  });
+  await p.goto(process.env.VIGIL_URL || 'http://127.0.0.1:5417/');
+  return p;
+}
+const say = (p, text, final = true) =>
+  p.evaluate(
+    ([transcript, isFinal]) => {
+      const result = [{ transcript }];
+      result.isFinal = isFinal;
+      window.speech.onresult({ resultIndex: 0, results: [result] });
+    },
+    [text, final],
+  );
+
+test('voice sale updates Saksham after confirmation, with reorder cost, simulation and evidence', async (t) => {
+  const p = await voiceShop(t);
+  await link(p, 'Scan supplier invoice');
+  await button(p, 'Enter manually').click();
+  for (const [field, value] of [
+    ['Supplier', 'Kiran'],
+    ['Product', 'Rice'],
+    ['Quantity', '3'],
+    ['Unit', 'kg'],
+    ['Rate (₹)', '50'],
+  ])
+    await fill(p, field, value);
+  await button(p, 'Confirm purchase').click();
+  await p.getByText('Purchase saved').waitFor();
+  await link(p, 'Sell');
+  await button(p, 'Start speaking your sale').click();
+  await say(p, 'two packets of rice for 50');
+  await p.getByRole('alert').filter({ hasText: 'tracked in kg' }).waitFor();
+  await button(p, 'Start speaking your sale').click();
+  await say(p, 'Sold two kg of rice to Anita for ₹12', false);
+  await button(p, 'Stop listening').click();
+  assert.equal(await button(p, /Confirm sale/).count(), 0);
+  await say(p, 'Sold two kg of rice to Anita for ₹120.50');
+  await p.getByText('2 kg × Rice', { exact: true }).waitFor();
+  await p.getByText('Anita', { exact: true }).waitFor();
+  await button(p, 'Confirm sale · ₹120.50').click();
+  await p.getByText('Sale recorded').waitFor();
+  await p.reload();
+  await link(p, 'Home');
+  await link(p, 'Ask Saksham');
+  await button(p, 'Start voice input').click();
+  await say(p, 'How much rice is left?');
+  await p.getByRole('heading', { name: 'Rice · 1 kg left' }).waitFor();
+  await button(p, /Ask another/).click();
+  await button(p, 'What should I buy tomorrow?').click();
+  await p.getByRole('heading', { name: 'Buy 17 kg of Rice' }).waitFor();
+  await p.getByText(/Estimated cost is ₹850/).waitFor();
+  await button(p, 'Review purchase options').click();
+  await button(p, '8 kg').click();
+  await p.getByText('₹400', { exact: true }).waitFor();
+  await p.getByText('~4.5 days', { exact: true }).waitFor();
+  await button(p, /See Evidence/).click();
+  await p
+    .getByRole('heading', { name: /Evidence Chain/i })
+    .first()
+    .waitFor();
+});
+test('voice errors discard partial results, allow manual entry and never overwrite a typed question', async (t) => {
+  const p = await voiceShop(t);
+  await link(p, 'Sell');
+  await button(p, 'Start speaking your sale').click();
+  await say(p, 'two tea for ten', false);
+  await p.evaluate(() => window.speech.onerror({ error: 'not-allowed' }));
+  await p.getByRole('alert').waitFor();
+  await say(p, 'three tea for thirty');
+  await button(p, 'Enter manually').click();
+  assert.equal(await p.getByLabel('Item 1', { exact: true }).inputValue(), '');
+  await link(p, 'Home');
+  await link(p, 'Ask Saksham');
+  await button(p, 'Start voice input').click();
+  await p.evaluate(() => window.speech.onend());
+  await p.getByRole('alert').waitFor();
+  await button(p, 'Start voice input').click();
+  await fill(p, 'Business question', 'What are today’s sales?');
+  await say(p, 'What should I buy?');
+  await button(p, /^Ask →/).click();
+  await p.getByRole('heading', { name: '₹0 in sales today' }).waitFor();
+});
+test('voice preserves multi-line totals and does not commit a draft', async (t) => {
+  const p = await voiceShop(t);
+  await link(p, 'Sell');
+  await button(p, 'Start speaking your sale').click();
+  await say(p, 'cancel');
+  await button(p, 'Start speaking your sale').click();
+  await say(p, 'two teas for one hundred and twenty rupees and three notebooks at forty each');
+  await button(p, 'Confirm sale · ₹240').waitFor();
+  await link(p, 'Home');
+  await link(p, 'Ask Saksham');
+  await button(p, 'What are today’s sales?').click();
+  await p.getByRole('heading', { name: '₹0 in sales today' }).waitFor();
+});

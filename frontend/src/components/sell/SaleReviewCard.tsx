@@ -1,5 +1,5 @@
 import { anonymous, linePaise, validBill } from '../../utils/money';
-import { CheckCircle2, HelpCircle, Mic, Pencil } from 'lucide-react';
+import { ListChecks, HelpCircle, Mic, Pencil } from 'lucide-react';
 import { Surface } from '../ui/Surface';
 import { Button } from '../ui/Button';
 import { formatRupees } from '../../utils/format';
@@ -12,7 +12,8 @@ interface SaleReviewCardProps {
   customerName: string | null;
   ambiguous: boolean;
   method: PaymentMethod;
-  /** Actual confidence from the voice agent (0–1). Null = demo/manual (show "High confidence"). */
+  transcript?: string;
+  units?: string[];
   voiceConfidence?: number | null;
   onPickCustomer: (name: string) => void;
   onMethodChange: (method: PaymentMethod) => void;
@@ -29,9 +30,9 @@ const methods: { value: PaymentMethod; label: string; hint: string }[] = [
 
 function confidenceBadge(_value: number | null | undefined) {
   return {
-    label: _value ? Math.round(_value * 100) + '% confidence' : 'Review items',
-    icon: <CheckCircle2 size={14} strokeWidth={2.6} aria-hidden="true" />,
-    className: 'bg-vp-paid-soft text-vp-paid',
+    label: _value != null ? Math.round(_value * 100) + '% speech confidence' : 'Review items',
+    icon: <ListChecks size={14} strokeWidth={2.6} aria-hidden="true" />,
+    className: 'bg-vp-gold-soft text-vp-gold-ink',
   };
 }
 
@@ -44,6 +45,8 @@ export function SaleReviewCard({
   ambiguous,
   method,
   voiceConfidence,
+  transcript,
+  units,
   onPickCustomer,
   onMethodChange,
   onConfirm,
@@ -67,15 +70,23 @@ export function SaleReviewCard({
           </span>
         </div>
 
+        {transcript && (
+          <div className="mt-3 rounded-xl bg-vp-gold-soft p-3 text-sm text-vp-gold-ink">
+            <p className="break-words">Heard “{transcript}”</p>
+            <p className="mt-1 font-semibold">Check the items, quantities and customer before saving.</p>
+          </div>
+        )}
         <ul className="mt-3 divide-y divide-vp-line">
           {items.map((item, index) => (
             <li key={index} className="flex items-baseline justify-between gap-3 py-2.5">
               <span className="min-w-0">
                 <span className="block truncate text-vp-label font-bold text-vp-ink">
-                  {item.qty} × {item.name}
+                  {item.qty}
+                  {units?.[index] ? ' ' + units[index] : ''} × {item.name}
                 </span>
                 <span className="vp-num block text-vp-small text-vp-ink-3">
-                  {formatRupees(item.unitPrice)} each
+                  {Math.abs(item.unitPrice * 100 - Math.round(item.unitPrice * 100)) > 1e-6 ? '≈ ' : ''}
+                  {formatRupees(item.unitPrice)} {units?.[index] ? 'per ' + units[index] : 'each'}
                 </span>
               </span>
               <span className="vp-num shrink-0 text-vp-label font-bold text-vp-ink">

@@ -1,5 +1,6 @@
 import type { EconomicMemoryEntry, SakshamIntent, SakshamResponse } from '../types';
 import { WorkingCapitalEngine, type ProductAnalysis } from './economicEngine.ts';
+import { canonicalProductName } from './clientExtractor.ts';
 import { formatRupees } from '../utils/format.ts';
 
 const money = (amount: number) => formatRupees(amount, { decimals: !Number.isInteger(amount) });
@@ -32,11 +33,27 @@ export class LocalReasoner {
     const query = words(intent.rawText);
     const named = analyses.filter(a => query.includes(words(a.product.name)))
       .sort((a, b) => b.product.name.length - a.product.name.length)[0];
-    const target = named ?? analyses.find(a => a.product.id === intent.productId);
-    const explicitName = query.match(/why is (?:my )?(.+?) (?:stock|inventory) (?:so )?low /)?.[1]
+    const stockQuestion = intent.kind === 'stockout_risk' || intent.kind === 'why_low_stock';
+    // Keep the entire requested name. If 'basmati rice' is missing, an
+    // answer about the shop's plain 'rice' would be misleading.
+    const explicitName = stockQuestion ? (
+      query.match(/why is (?:my )?(.+?) (?:stock|inventory) (?:so )?low /)?.[1]
+      ?? query.match(/(?:run out of|running out of|stock (?:is )?(?:left|remaining|available) (?:of|for)) (.+?) $/)?.[1]
       ?? query.match(/when (?:does|will) (.+?) run out /)?.[1]
-      ?? query.match(/how much (.+?) stock (?:is )?left /)?.[1];
-    if (!target && (intent.productId || (explicitName && !['the', 'our', 'all'].includes(explicitName)))) {
+      ?? query.match(/stock of (.+?)(?: (?:is )?(?:left|remaining|available|do (?:i|we) have))? $/)?.[1]
+      ?? query.match(/how (?:much|many) (.+?)(?: stock)? (?:is |are )?(?:left|remaining|available|do (?:i|we) have)/)?.[1]
+      ?? query.match(/^ (.+?) (?:kitna|kitni) (?:bacha|bachi|hai)/)?.[1]
+      ?? query.match(/(?:kitna|kitni) (.+?) (?:bacha|bachi|hai)/)?.[1]
+    )?.replace(/^(?:the|our|my) /,'') : undefined;
+    const specific = explicitName && !['the','our','all','stock','inventory','my'].includes(explicitName);
+    const exact = analyses.find(a => words(a.product.name).trim() === explicitName);
+    const alias = explicitName && canonicalProductName(explicitName);
+    const aliasMatch = alias && analyses.find(a => words(a.product.name) === words(alias));
+    const catalogMatch = analyses.find(a => a.product.id === intent.productId);
+    const target = specific
+      ? exact ?? (aliasMatch || (!explicitName.includes(' ') ? catalogMatch : undefined))
+      : named ?? catalogMatch;
+    if (!target && (intent.productId || specific)) {
       return { ...base, ...scan, headline: 'Product not tracked',
         explanation: 'Use the product name on a saved invoice or sale.' };
     }
@@ -101,6 +118,13 @@ export class LocalReasoner {
         if ((!first || first.recommendation.priority === 'routine') && untracked.length && !target) {
           return { ...missingStock, headline: 'Some stock levels are unknown',
             evidence: untracked.map(({ product, demand }) => ({ label: product.name, value: `${demand.totalSold} sold` })) };
+        }
+        if (stockQuestion && !/\b(?:when|why|days?|risk|low|run out|stockout|kab|khatam)\b/.test(query)) {
+          return { ...base,
+            headline: target ? target.product.name + ' · ' + target.inventory.currentStock + ' ' + target.product.unit + ' left' : 'Estimated stock on hand',
+            explanation: 'Based on recorded purchases and sales. Check the shelf for unrecorded changes.',
+            evidence: tracked.map(a=>({label:a.product.name,value:a.inventory.currentStock+' '+a.product.unit})),
+            ...changes };
         }
         if (!first) return {
           ...missingSales, headline: 'Waiting for matching sales',

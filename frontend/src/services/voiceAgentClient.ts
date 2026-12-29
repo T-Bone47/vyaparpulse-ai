@@ -55,14 +55,13 @@ export class VoiceAgentClient {
   private baseUrl: string;
 
   constructor(baseUrl: string) {
-    this.baseUrl = baseUrl;
+    this.baseUrl = baseUrl.replace(/\/+$/, '');
   }
 
-  /** `POST /api/voice/text` -- same extraction pipeline as speech, typed. Verified live (see above). */
   async sendText(text: string, confidence = 1.0): Promise<VoiceResult> {
     let response: Response;
     try {
-      response = await fetch(`${this.baseUrl}/api/voice/text`, {
+      response = await fetch(`${this.baseUrl}/api/voice/draft`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text, confidence }),
@@ -76,27 +75,16 @@ export class VoiceAgentClient {
     return response.json();
   }
 
-  /**
-   * Opens the real microphone (browser MediaDevices), streams PCM16 mono
-   * audio to `/ws/audio`, and forwards decoded events to `onEvent`. Push-
-   * to-talk semantics: nothing commits until `stopListening()` sends the
-   * flush action, matching the existing "hold the mic button" UX in
-   * VoiceCapture.tsx exactly -- this only replaces what happens between
-   * onStart and onStop, not the button or the surrounding screen.
-   *
-   * NOT exercised in this sandbox -- see file header. Uses ScriptProcessorNode
-   * (deprecated but universally supported) rather than an AudioWorklet, to
-   * keep this a single file; an AudioWorklet would be the modern upgrade if
-   * this needs cleaning up post-hackathon.
-   */
+  // The draft endpoint can transcribe and extract but cannot commit or undo sales.
   async startListening(onEvent: (event: VoiceAgentEvent) => void): Promise<void> {
-    const wsUrl = this.baseUrl.replace(/^http/, 'ws') + '/ws/audio';
+    const wsUrl = this.baseUrl.replace(/^http/, 'ws') + '/ws/draft';
     let socket: WebSocket;
     try {
       socket = new WebSocket(wsUrl);
     } catch (err) {
       throw new VoiceAgentUnavailableError(err);
     }
+    this.stopListening(false);
     this.ws = socket;
     this.isListening = true;
 
@@ -115,24 +103,20 @@ export class VoiceAgentClient {
       };
     });
 
+    if (this.ws !== socket || !this.isListening) {
+      socket.close();
+      return;
+    }
     socket.onmessage = (msg) => {
       try {
         const parsed = JSON.parse(msg.data as string) as VoiceAgentEvent;
         if (socket !== this.ws) return;
-        if (this.isListening && (parsed.type === 'result' || parsed.type === 'error'))
+        if (parsed.type === 'result' || parsed.type === 'error' || parsed.type === 'timeout')
           this.stopListening(false);
         onEvent(parsed);
-        if (parsed.type === 'result' || parsed.type === 'error') {
-          setTimeout(() => {
-            try {
-              socket.close();
-            } catch {
-              /* Best effort during shutdown. */
-            }
-          }, 300);
-        }
       } catch {
-        // non-JSON frame from the server would be a protocol violation; surface it rather than swallow it
+        if (socket !== this.ws) return;
+        this.stopListening(false);
         onEvent({ type: 'error', message: 'received a non-JSON message from the voice agent' });
       }
     };
@@ -158,11 +142,11 @@ export class VoiceAgentClient {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } });
     } catch (err) {
       socket.close();
-      this.ws = null;
+      if (this.ws === socket) this.ws = null;
       throw new Error('microphone permission denied or unavailable');
     }
 
-    if (!this.isListening) {
+    if (!this.isListening || this.ws !== socket) {
       stream.getTracks().forEach((t) => t.stop());
       return;
     }
@@ -238,6 +222,11 @@ export class VoiceAgentClient {
 
     // 5. Hard-close after a 5-second grace period in case the server never responds
     const socket = this.ws;
+    if (!flush) {
+      this.ws = null;
+      socket?.close();
+      return;
+    }
     setTimeout(() => {
       try {
         socket?.close();
@@ -253,7 +242,7 @@ export class VoiceAgentClient {
       if (!res.ok) return { ready: false, reason: `HTTP ${res.status}` };
       const body = await res.json();
       return {
-        ready: true,
+        ready: !!body?.speech?.ready,
         reason: body?.speech?.ready ? undefined : 'speech model not loaded (text mode still works)',
       };
     } catch (err) {

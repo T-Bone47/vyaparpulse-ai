@@ -17,6 +17,7 @@ States:
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
 from dataclasses import dataclass, field
@@ -60,7 +61,25 @@ class VoiceAgent:
         self.extractor.set_products(catalog.products)
         return self.extractor.extract(
             wake.strip_wake(text, settings.WAKE_WORD, settings.WAKE_FUZZ)
-    )
+        )
+
+    def preview_transcript(self, text: str, confidence: float | None = None) -> ExtractionResult:
+        # Vigil owns confirmation and cancellation. Never touch the standalone ledger.
+        self.extractor.set_products(catalog.products)
+        result = self.extractor.extract(text, confidence)
+        if result.transaction:
+            # The standalone demo maps first names to sample accounts. Only
+            # suggest names actually addressed in a merchant's utterance.
+            name = re.search(
+                r"\b(?:to|customer|bhaiya|two)\s+([a-z]+(?:\s+[a-z]+)?)"
+                r"(?=\s+(?:for|four|at|total)\b|$)", text, re.I
+            )
+            suggested = result.transaction.customer or ""
+            if name and name[0].lower().startswith("two ") and not suggested.lower().startswith(name[1].lower()):
+                name = None
+            result.transaction.customer = name[1].title() if name else None
+        return result
+
     def handle_transcript(
         self,
         text: str,
@@ -307,7 +326,8 @@ class StreamSession:
     on the bus, so every other screen sees it too.
     """
 
-    def __init__(self, owner: VoiceAgent | None = None, wake_enabled: bool = True) -> None:
+    def __init__(self, owner: VoiceAgent | None = None, wake_enabled: bool = True, *, draft_only: bool = False) -> None:
+        self.draft_only = draft_only
         self.agent = owner or agent
         self.wake_enabled = wake_enabled
         self.recognizer = engine.new_recognizer(
@@ -362,6 +382,9 @@ class StreamSession:
         window = 120.0 if buffered else (seconds or settings.COMMAND_WINDOW_SEC)
         self.listening_until = time.time() + window
         self.recognizer.Reset()
+        if self.draft_only and buffered:
+            # Give Vosk a quiet baseline before speech starts at the first PCM frame.
+            self.recognizer.AcceptWaveform(bytes(settings.SAMPLE_RATE))  # 500 ms PCM16
         self._emit("listening", reason="button", seconds=window)
         self._events.append(self.state())
         return self._drain()
@@ -551,9 +574,12 @@ class StreamSession:
             self._events.append(self.state())
 
     def _handle(self, text: str, confidence: float | None, source: str) -> None:
-        result = self.agent.handle_transcript(
-            text, confidence, source=source, strip_wake_word=False
-        )
+        if self.draft_only:
+            result = self.agent.preview_transcript(text, confidence)
+        else:
+            result = self.agent.handle_transcript(
+                text, confidence, source=source, strip_wake_word=False
+            )
         self._emit(
             "result",
             accepted=result.ok,

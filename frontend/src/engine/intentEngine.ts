@@ -99,6 +99,8 @@ const INTENT_PATTERNS: IntentPattern[] = [
     kind: 'working_capital_needed',
     patterns: [
       /how\s+much\s+money/i,
+      /\b(?:cost|budget|money)\b.*\b(?:reorder|restock|buy)\b/i,
+      /\b(?:reorder|restock)\b.*\b(?:cost|budget)\b/i,
       /kitne\s+(paise|rupee|rupaye)/i, // Hindi: "how much money"
       /working\s+capital/i,
       /how\s+much.*stock.*(?:cost|buy|need)/i,
@@ -126,6 +128,10 @@ const INTENT_PATTERNS: IntentPattern[] = [
     patterns: [
       /stockout/i,
       /how much.*stock/i,
+      /how (?:much|many) .+ (?:is |are )?(?:left|remaining|available)/i,
+      /how (?:much|many) .+ do (?:i|we) have/i,
+      /\b(?:kitna|kitni) .+ (?:bacha|bachi|hai)\b/i,
+      /\b(?:kitna|kitni) (?:bacha|bachi|hai)\b/i,
       /stock (?:is )?(?:left|available)/i,
       /stock of/i,
       /kab.*khatam/i,                // Hindi: "when finish"
@@ -208,7 +214,12 @@ export class IntentEngine {
 
     // Pick highest score
     scored.sort((a, b) => b.score - a.score);
-    const best = scored[0];
+    const sales = scored.find(s => s.kind === 'revenue_today');
+    const cost = scored.find(s => s.kind === 'working_capital_needed');
+    const best = sales && /\b(?:sales|revenue|sell|sold|bikri)\b/.test(normalized)
+      ? sales
+      : cost && /\b(?:money|cost|capital|cash|paise|rupees?)\b/.test(normalized)
+      ? cost : scored[0];
 
     return {
       kind: best.kind,

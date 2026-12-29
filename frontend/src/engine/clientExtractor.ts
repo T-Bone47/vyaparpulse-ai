@@ -1,229 +1,188 @@
 import type { VoiceTransaction } from '../services/canonicalTransaction';
+import { linePaise, validBill } from '../utils/money.ts';
 
 export interface ClientExtractionResult {
   ok: boolean;
   transaction: VoiceTransaction | null;
   reason?: string;
   cancel?: boolean;
+  unit?: string;
+  rateUnit?: string;
 }
 
-interface KnownProduct {
-  name: string;
-  aliases: string[];
+const aliases = new Map<string, string>();
+for (const [name, ...alternates] of [
+  ['Tea', 'teas', 'chai', 'chay'],
+  ['Samosa', 'samosas', 'somosa', 'samos'],
+  ['Notebook', 'notebooks', 'copy', 'books', 'book'],
+  ['Bottled Water', 'water bottle', 'bisleri'],
+  ['Biscuits', 'biscuit', 'cookies', 'parle'],
+  ['Milk', 'doodh'],
+  ['Chips', 'lays', 'wafer', 'wafers'],
+  ['Coffee', 'kaapi', 'coffees'],
+  ['Rice', 'chawal'],
+  ['Sugar', 'cheeni'],
+  ['Oil', 'tel'],
+])
+  for (const alias of [name, ...alternates]) aliases.set(alias.toLowerCase(), name);
+
+export function canonicalProductName(name: string) {
+  return aliases.get(name.toLowerCase());
 }
 
-const KNOWN_PRODUCTS: KnownProduct[] = [
-  { name: 'Tea', aliases: ['tea', 'chai', 'tea powder', 'loose tea'] },
-  { name: 'Samosa', aliases: ['samosa', 'samosas', 'somosa'] },
-  { name: 'Notebook', aliases: ['notebook', 'notebooks', 'copy', 'books', 'book'] },
-  { name: 'Bottled Water', aliases: ['water', 'bottled water', 'water bottle', 'bisleri'] },
-  { name: 'Biscuits', aliases: ['biscuit', 'biscuits', 'cookies', 'parle'] },
-  { name: 'Milk', aliases: ['milk', 'doodh'] },
-  { name: 'Chips', aliases: ['chips', 'lays', 'wafer', 'wafers'] },
-  { name: 'Coffee', aliases: ['coffee', 'kaapi'] },
-];
+const numbers = new Map<string, number>(
+  'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'
+    .split(' ')
+    .map((w, i) => [w, i]),
+);
+'Twenty thirty forty fifty sixty seventy eighty ninety'
+  .toLowerCase()
+  .split(' ')
+  .forEach((w, i) => numbers.set(w, 20 + i * 10));
+numbers.set('a', 1);
+numbers.set('an', 1);
+numbers.set('half', 0.5);
 
-const NUMBER_WORDS: Record<string, number> = {
-  zero: 0, a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5,
-  six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
-  thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17,
-  eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40,
-  fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
-  hundred: 100, thousand: 1000,
-};
+const numeric = /^(?:\d+(?:\.\d+)?|\.\d+)$/;
+const numberToken = (w: string) =>
+  numeric.test(w) || numbers.has(w) || ['hundred', 'thousand', 'lakh'].includes(w);
 
-function parseWordNumber(phrase: string): number | null {
-  const words = phrase.toLowerCase().split(/[\s-]+/);
-  let total = 0;
-  let current = 0;
-  let found = false;
-
-  for (const w of words) {
-    if (NUMBER_WORDS[w] !== undefined) {
-      found = true;
-      const val = NUMBER_WORDS[w];
-      if (val === 100) {
-        current = (current || 1) * 100;
-      } else if (val === 1000) {
-        total += (current || 1) * 1000;
-        current = 0;
-      } else {
-        current += val;
-      }
-    } else if (/^\d+$/.test(w)) {
-      found = true;
-      current += parseInt(w, 10);
+// Parse one complete number, never a prefix of a price or an arbitrary sum of digits.
+function readNumber(tokens: string[]) {
+  if (!tokens.length) return NaN;
+  if (tokens.length === 1 && numeric.test(tokens[0])) return Number(tokens[0]);
+  let total = 0,
+    group = 0,
+    last = 0,
+    scale = Infinity;
+  for (const [i, word] of tokens.entries()) {
+    if (
+      word === 'and' &&
+      ['hundred', 'thousand', 'lakh'].includes(tokens[i - 1]) &&
+      i + 1 < tokens.length
+    )
+      continue;
+    if (word === 'hundred' && group >= 1 && group < 100 && Number.isInteger(group)) {
+      group *= 100;
+      last = 0;
+      continue;
     }
+    if (word === 'thousand' || word === 'lakh') {
+      const factor = word === 'lakh' ? 100000 : 1000;
+      if (!group || factor >= scale) return NaN;
+      total += group * factor;
+      scale = factor;
+      group = last = 0;
+      continue;
+    }
+    const n = numbers.get(word) ?? (numeric.test(word) ? Number(word) : NaN);
+    if (
+      !(n > 0) ||
+      (last && (numeric.test(word) || numeric.test(tokens[i - 1]))) ||
+      (last && !(last >= 20 && last % 10 === 0 && last < 100 && n < 10))
+    )
+      return NaN;
+    group += n;
+    last = n;
   }
-
-  total += current;
-  return found ? total : null;
+  return total + group;
 }
+
+const fail = (
+  reason = 'Say the item, quantity and price, or enter the bill manually.',
+): ClientExtractionResult => ({ ok: false, transaction: null, reason });
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const unitPattern =
+  /^(?:kg|kgs|kilograms?|grams?|g|litres?|liters?|l|ml|packets?|packs?|pieces?|cups?|bottles?|bags?|jars?|units?|plates?)$/;
 
 export class ClientExtractor {
   static extract(rawText: string): ClientExtractionResult {
-    const text = (rawText || '').trim().replace(/(\d),(?=\d)/g, '$1').replace(/\bteas\b/ig,'tea');
-    if (!text) {
-      return { ok: false, transaction: null, reason: "Didn't catch the sale details." };
-    }
-
-    const lower = text.toLowerCase();
-
-    // Cancel commands
-    if (/\b(cancel|undo|delete|scratch that|galat)\b/.test(lower)) {
-      return { ok: false, transaction: null, cancel: true, reason: 'Sale cancelled.' };
-    }
-
-    // Single words or incomplete speech e.g. "we", "hi", "uh"
-    const words = lower.split(/\s+/).filter(Boolean);
-    if (words.length <= 1 && !/^\d+$/.test(words[0])) {
-      return { ok: false, transaction: null, reason: "Didn't catch the sale details." };
-    }
-
-    // 1. Detect Customer
-    let detectedCustomer: string | null = null;
-    const match = lower.match(/\b(?:customer|to|bhaiya)\s+([a-z]{3,})\b/);
-    if (match && !['rupees', 'rupee', 'each', 'cash', 'upi', 'sale'].includes(match[1])) {
-      detectedCustomer = match[1].charAt(0).toUpperCase() + match[1].slice(1);
-    }
-
-    // 2. Detect Product
-    let matchedProduct: KnownProduct | null = null;
-    for (const p of KNOWN_PRODUCTS) {
-      for (const alias of p.aliases) {
-        const regex = new RegExp(`\\b${alias}\\b`, 'i');
-        if (regex.test(lower)) {
-          matchedProduct = p;
-          break;
-        }
-      }
-      if (matchedProduct) break;
-    }
-
-    // 3. Rate vs Total detection ("each", "per", "apiece")
-    const isPerUnit = /\b(each|per|apiece|per piece|per unit)\b/i.test(lower);
-
-    // 4. Extract Quantities and Amounts
-    // Look for explicit pattern: "sell <qty> (kg)? <item> for <amount>"
-    const sellForMatch = lower.match(/(?:sell|give|sold)?\s*(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s*(?:kg|kgs|packets|units|pieces|bottles|cups)?\s*(?:of\s+)?([a-z\s]+?)\s+for\s+(\d+|[a-z\s]+?)(?:\s*rupees?|\s*rs)?$/i);
-    if (sellForMatch) {
-      const qVal = parseWordNumber(sellForMatch[1]) ?? 1;
-      const amtVal = parseWordNumber(sellForMatch[3]) ?? parseFloat(sellForMatch[3]);
-      if (!isPerUnit && amtVal && !isNaN(amtVal)) {
-        return {
-          ok: true,
-          transaction: {
-            id: `v-${Date.now()}`,
-            item: matchedProduct ? matchedProduct.name : sellForMatch[2].trim(),
-            quantity: qVal,
-            amount: amtVal,
-            unit_price: qVal > 0 ? amtVal / qVal : amtVal,
-            timestamp: new Date().toISOString(),
-            status: 'PENDING',
-            raw_text: text,
-            confidence: null,
-            customer: detectedCustomer,
-          },
-        };
-      }
-    }
-
-    // Look for pattern with "each": "3 notebooks for 40 rupees each"
-    const eachMatch = lower.match(/(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+([a-z\s]+?)\s+(?:for\s+)?(\d+|one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|hundred)\s*(?:rupees?|rs)?\s*each/i);
-    if (eachMatch) {
-      const qVal = parseWordNumber(eachMatch[1]) ?? 1;
-      const rateVal = parseWordNumber(eachMatch[3]) ?? parseFloat(eachMatch[3]);
-      if (rateVal && !isNaN(rateVal)) {
-        const totalAmount = qVal * rateVal;
-        return {
-          ok: true,
-          transaction: {
-            id: `v-${Date.now()}`,
-            item: matchedProduct ? matchedProduct.name : eachMatch[2].trim(),
-            quantity: qVal,
-            amount: totalAmount,
-            unit_price: rateVal,
-            timestamp: new Date().toISOString(),
-            status: 'PENDING',
-            raw_text: text,
-            confidence: null,
-            customer: detectedCustomer,
-          },
-        };
-      }
-    }
-
-    // Look for generic currency pattern: "<amount> rupees" or "rs <amount>"
-    const currMatch = lower.match(/(?:(?:rs\.?|inr|₹)\s*(\d+))|(?:(\d+|one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand)(?:\s+(\d+|hundred|thousand))*\s*(?:rupees?|rs|rupaye|bucks))/i);
-    let amount: number | null = null;
-    if (currMatch) {
-      amount = parseWordNumber(currMatch[0].replace(/(?:rupees?|rs|rupaye|bucks|inr|₹)/gi, '').trim());
-    }
-
-    // If still no amount, look for any standalone numbers
-    if (amount === null) {
-      const allNums = text.match(/\b\d+(\.\d+)?\b/g);
-      if (allNums && allNums.length > 0) {
-        amount = parseFloat(allNums[allNums.length - 1]);
-      } else {
-        // Try parsing full text for numbers
-        amount = parseWordNumber(text);
-      }
-    }
-
-    // Detect quantity
-    let quantity: number = 1;
-    const qtyMatch = lower.match(/\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s*(?:kg|kgs|packet|packets|piece|pieces|plate|unit|units|bottle|bottles|cups?)\b/i) ||
-                     lower.match(/\b(?:give|sell|sold|took|take)\s*(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b/i);
-    if (qtyMatch) {
-      quantity = parseWordNumber(qtyMatch[1]) ?? 1;
-    }
-
-    const countBeforeItem = lower.match(/\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?!rupees?|rs\b)([a-z]+)/);
-    if (!qtyMatch && countBeforeItem) quantity = parseWordNumber(countBeforeItem[1]) ?? 1;
-    if ((qtyMatch || countBeforeItem) && !currMatch && !isPerUnit &&
-        (text.match(/\b\d+(?:\.\d+)?\b/g)?.length ?? 0) < 2) {
-      return { ok: false, transaction: null, reason: 'Include the sale amount to continue.' };
-    }
-
-    // Final checks
-    if (!amount || isNaN(amount) || amount <= 0) {
-      return { ok: false, transaction: null, reason: 'Include the sale amount to continue.' };
-    }
-
-    if (isPerUnit && quantity > 1) {
-      const unitPrice = amount;
-      amount = unitPrice * quantity;
-      return {
-        ok: true,
-        transaction: {
-          id: `v-${Date.now()}`,
-          item: matchedProduct ? matchedProduct.name : 'Unspecified item',
-          quantity,
-          amount,
-          unit_price: unitPrice,
-          timestamp: new Date().toISOString(),
-          status: 'PENDING',
-          raw_text: text,
-          confidence: null,
-          customer: detectedCustomer,
+    const raw = rawText.trim();
+    if (!raw || raw.length > 512) return fail();
+    if (/\b(cancel|undo|delete|scratch that|galat)\b/i.test(raw))
+      return { ...fail('Sale cancelled.'), cancel: true };
+    let text = raw
+      .normalize('NFKC')
+      .toLowerCase()
+      .replace(/[.!?]+$/, '')
+      .replace(/\b([a-z]+)-([a-z]+)\b/g, '$1 $2')
+      .replace(/\b\d{1,3}(?:,\d{2})*,\d{3}\b/g, (m) => m.replace(/,/g, ''))
+      .replace(/₹|\brs\.?(?=\s|\d)|\binr\b|\b(?:rupees?|rupaye|bucks)\b/g, ' ')
+      .replace(/(\d)(kg|ml|g|l)\b/g, '$1 $2')
+      .replace(/,\s+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (/[^\p{L}\p{M}\d. ]/u.test(text) || /\b(?:minus|negative|or|plus)\b/.test(text)) return fail();
+    let customer: string | null = null;
+    text = text
+      .replace(
+        /\b(?:to|customer|bhaiya) ([\p{L}\p{M}]+(?: (?!for\b|at\b|each\b|per\b|total\b|and\b)[\p{L}\p{M}]+)*)(?= (?:for|at|each|per|total)\b|$)/u,
+        (_, name: string) => {
+          customer = name.split(' ').map(capitalize).join(' ');
+          return '';
         },
-      };
+      )
+      .trim();
+    const rateUnit = text.match(/\bper (piece|unit|kg|packet|bottle|litre)$/)?.[1];
+    const each = /\b(?:each|apiece|per(?: piece| unit| kg| packet| bottle| litre)?)$/.test(text);
+    text = text
+      .replace(/ (?:each|apiece|per(?: piece| unit| kg| packet| bottle| litre)?|total)$/, '')
+      .replace(/^(?:please )?(?:sell|give|sold|take|took) /, '')
+      .trim();
+    const tokens = text.split(/\s+/);
+    let start = 0;
+    while (start < tokens.length && numberToken(tokens[start])) start++;
+    const qty = start ? readNumber(tokens.slice(0, start)) : 1;
+    let unit: string | undefined;
+    if (
+      start &&
+      unitPattern.test(tokens[start]) &&
+      tokens[start + 1] &&
+      !numberToken(tokens[start + 1]) &&
+      !['for', 'at'].includes(tokens[start + 1])
+    ) {
+      unit = tokens[start++];
+      if (tokens[start] === 'of') start++;
     }
-
+    let end = tokens.findIndex(
+      (w, i) => i >= start && (numberToken(w) || ['for', 'at', 'total'].includes(w)),
+    );
+    if (end <= start) return fail();
+    const product = tokens.slice(start, end).join(' ');
+    if (
+      !/^[\p{L}\p{M} ]+$/u.test(product) ||
+      /\b(?:and|each|per|to|customer|for|at|total|of|pay|sale|sold)\b/.test(product)
+    )
+      return fail();
+    const at = tokens[end] === 'at';
+    if (['for', 'at', 'total'].includes(tokens[end])) end++;
+    const price = readNumber(tokens.slice(end));
+    if (
+      !Number.isFinite(price) ||
+      price <= 0 ||
+      !Number.isSafeInteger(Math.round(price * 100)) ||
+      Math.abs(price * 100 - Math.round(price * 100)) > 1e-5
+    )
+      return fail();
+    const item = canonicalProductName(product) ?? capitalize(product);
+    const rate = each || at ? price : price / qty;
+    const amount = linePaise(qty, rate) / 100;
+    if (!validBill([{ name: item, qty, unitPrice: rate }], amount)) return fail();
     return {
       ok: true,
+      unit,
+      rateUnit,
       transaction: {
-        id: `v-${Date.now()}`,
-        item: matchedProduct ? matchedProduct.name : (detectedCustomer ? null : 'Unspecified item'),
-        quantity,
+        id: 'v-' + Date.now(),
+        item,
+        quantity: qty,
         amount,
-        unit_price: quantity > 0 ? amount / quantity : amount,
+        unit_price: rate,
         timestamp: new Date().toISOString(),
         status: 'PENDING',
-        raw_text: text,
+        raw_text: raw,
         confidence: null,
-        customer: detectedCustomer,
+        customer,
       },
     };
   }

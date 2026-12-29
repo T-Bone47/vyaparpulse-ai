@@ -2,6 +2,12 @@ package com.vyaparpulse.app;
 
 import static org.junit.Assert.*;
 
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.content.IntentFilter;
+import android.speech.RecognizerIntent;
+import java.util.ArrayList;
+import java.util.Collections;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
@@ -106,6 +112,44 @@ public class VigilDeviceTest {
         // This scenario writes a synthetic shop bill, so require an isolated emulator.
         org.junit.Assume.assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("disposable"))
             && (android.os.Build.FINGERPRINT.contains("generic") || android.os.Build.MODEL.contains("sdk")));
+    }
+
+    // Only the external recognizer is substituted. The Android intent, result
+    // callback, Capacitor plugin, WebView, ledger and Saksham run as installed.
+    private static void dictate(ActivityScenario<MainActivity> s, String label, String phrase, String expected)
+            throws Exception {
+        Instrumentation runner = InstrumentationRegistry.getInstrumentation();
+        Intent data = new Intent().putStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS,
+            new ArrayList<>(Collections.singletonList(phrase)));
+        Instrumentation.ActivityMonitor monitor = runner.addMonitor(
+            new IntentFilter(RecognizerIntent.ACTION_RECOGNIZE_SPEECH),
+            new Instrumentation.ActivityResult(Activity.RESULT_OK, data), true);
+        try {
+            String selector = "document.querySelector('button[aria-label=\"" + label + "\"]')";
+            waitFor(s, selector);
+            evaluate(s, selector + ".click()");
+            see(s, expected);
+            assertEquals(1, monitor.getHits());
+        } finally {
+            runner.removeMonitor(monitor);
+        }
+    }
+
+    @Test public void voiceBillAndSpokenSakshamQuestion() throws Exception {
+        requireTestShop();
+        try (ActivityScenario<MainActivity> s = ActivityScenario.launch(MainActivity.class)) {
+            tap(s, "Sell");
+            dictate(s, "Start speaking your sale", "Sold two teas to Anita at fifteen rupees each",
+                "Confirm sale · ₹30");
+            see(s, "2 × Tea");
+            tap(s, "Confirm sale · ₹30");
+            see(s, "Sale recorded");
+            tap(s, "Home");
+            tap(s, "Ask Saksham");
+            dictate(s, "Start voice input", "What are today's sales?", "in sales today");
+            tap(s, "Open ledger");
+            see(s, "Anita");
+        }
     }
 
     @Test public void interruptedSaleAndUdhaarCashReceipt() throws Exception {

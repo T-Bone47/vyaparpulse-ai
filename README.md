@@ -4,7 +4,17 @@
 
 [Download the Android debug APK](https://github.com/T-Bone47/vyaparpulse-ai/raw/refs/heads/feature/vigil-prototype/app-debug.apk) · [Android setup](ANDROID_SETUP.md) · [Browser testing](frontend/README.md) · [Test report](docs/VIGIL_QA.md)
 
-## Payment checks in 1.3
+## Voice billing and Saksham in 1.4
+
+Use **My shop** for real speech. The demo shop replays a sample sale when you tap the Sell microphone.
+
+1. In a fresh test shop, add a supplier invoice for **Rice**, **3 kg** at **₹50 per kg**.
+2. Open **Sell** and tap the mic. Say “Sold two kilograms of rice to Anita for one hundred and twenty rupees.” Check the words, item, quantity, buyer and payment method. Tap **Confirm sale** once. A draft leaves sales and stock unchanged.
+3. Open **Home → Ask Saksham**. Say or type “How much rice is left?” The estimate should be **1 kg**. Ask “What should I buy tomorrow?” With only that sale recorded today, the example gives **17 kg at ₹850**. Open **Review purchase options** to compare 8 kg at ₹400. The example has only one day of sales, so check actual demand before ordering.
+
+The Android build requests English (India) from the device speech service and prefers offline recognition. Availability and network use depend on the phone. Use **Enter manually** or type a question if speech is unavailable. Review every transcript. The app supports common sale and shop questions, and can mishear names or amounts. Use a consistent product name and unit across invoices and bills.
+
+## Payment checks
 
 <p>
   <img src="docs/screens/home.png" width="30%" alt="Home with separate outgoing and incoming checks">

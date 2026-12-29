@@ -1,3 +1,39 @@
+# Vigil 1.4 • Voice billing and Saksham
+
+The [Android debug APK](../app-debug.apk) has version code 5 and a verified v2 signature. The eight production web assets matched byte for byte. SHA-256 digest
+`1ea2b588a9bfa3717b8958c5943a46bd891875d53e6fda50cc9a5e2f517a5573`.
+
+## What the tests covered
+
+- Android 15 in airplane mode passed all nine instrumentation tests, including one template. The voice test supplied a controlled result to Android’s speech intent and exercised the Capacitor callback, WebView, sale confirmation, Saksham and ledger. “Sold two teas to Anita at fifteen rupees each” produced ₹30. Android lint found no issues. All 11 JVM tests passed, including one template.
+- The production bundle passed 15 browser scenarios and the separate shop walkthrough. On this Windows machine, Edge had intermittent click timeouts and Chromium stalled on shutdown after reporting results. We used a separate Playwright Chromium process to verify the browser suites with the same test cases and timeouts.
+- The browser supplied controlled speech events. Tests covered stopping mid-sentence, missing microphone permission, stale results after typing, cancellation, manual fallback, multiple items, a unit mismatch and the difference between a draft and a confirmed sale. No microphone was accessed in these tests.
+- The shop test recorded a 3 kg rice purchase at ₹50 per kg and a 2 kg sale for ₹120.50. After a reload, Saksham showed 1 kg remaining, a 17 kg suggestion at ₹850 and a comparison of 8 kg at ₹400 with 4.5 days of estimated coverage. The evidence screen opened. The estimate relies on one day of sales in this fixture.
+- ESLint, TypeScript, 96 economics checks, the live economics script and 19 Node tests passed. These include the six Saksham shortcuts with sample and empty shops. The 562 KB JavaScript bundle exceeds Vite’s 500 KB warning threshold.
+- The isolated services passed 104 voice tests, 16 ledger tests, 67 ML tests, 70 API checks and the TypeScript HTTP integration covering voice preview, bill creation, readback, insights and settlement. The Python suites reported dependency deprecation warnings.
+
+## Speech coverage and limits
+
+The default APK asks the Android speech provider for English (India) with an offline preference. The provider controls microphone pickup and may use the network. The Sell microphone in the demo shop replays sample data. Test actual speech in **My shop**. Saksham uses supported question patterns and recorded shop data. Amounts include pending bills when asking for sales.
+
+Optional builds with `VITE_VOICE_URL` require the updated voice service. The app previews through `/ws/draft` or `/api/voice/draft`. The standalone service’s original `/ws/audio` and `/api/voice/text` routes still write to its own ledger. Use isolated data for tests.
+
+Five synthetic English clips from Microsoft Ravi at 16 kHz mono PCM16 went through the optional Vosk Indian English small model with `STT_GRAMMAR=1`, the draft WebSocket and the app parser. Initial runs lost opening quantities and confused tea with notebooks. The final run returned the following drafts with zero writes to the standalone store.
+
+| Spoken input | Reviewed output |
+| --- | --- |
+| Two samosas for fifty rupees | 2 × Samosa, ₹50 |
+| Sold ten notebooks to Rahul for twelve hundred rupees | 10 × Notebook, Rahul, ₹1,200 |
+| Two cups of tea for twenty rupees | 2 × Tea, ₹20 |
+| Cancel | No bill |
+| Three notebooks for forty rupees each | 3 × Notebook, ₹120 |
+
+Vosk still transcribed some “for” sounds as “four”. The app checks the interpreted item, quantity and amount before presenting a single remote line. Always review the displayed transcript and bill. Five synthetic clips cannot establish real-world accuracy.
+
+## Before a live demonstration
+
+On the intended phone, run the [voice walkthrough](../README.md#voice-billing-and-saksham-in-14) in a disposable shop. Repeat in a noisy room and with airplane mode on. Check cancellation, a denied microphone, accented speech, paise and partial kilograms. Verify that manual entry and typed questions still work. Physical microphone performance, local language coverage and offline speech availability remain unverified.
+
 # Vigil 1.3 • Payment checks and shop screens
 
 [Home](screens/home.png) · [Refund warning](screens/refund.png) · [Call checklist](screens/caller.png) · [Ledger](screens/ledger.png) · [Record sale](screens/sale.png) · [Insights](screens/insights.png)

@@ -16,6 +16,8 @@ export function productKey(name: string) {
 export function unitKey(unit: string) {
   const key = unit.toLowerCase().trim();
   const aliases = new Map([
+    ['kilogram', 'kg'], ['kilograms', 'kg'], ['grams','g'], ['gram','g'], ['liters','litre'],
+    ['cups','cup'], ['plates','plate'], ['jars','jar'],
     ['kgs', 'kg'], ['pcs', 'piece'], ['pieces', 'piece'], ['pc', 'piece'], ['units', 'unit'],
     ['ltr', 'litre'], ['l', 'litre'], ['liter', 'litre'], ['litres', 'litre'],
     ['pkt', 'packet'], ['pkts', 'packet'], ['packets', 'packet'], ['bags', 'bag'], ['bottles', 'bottle'], ['packs', 'pack'],

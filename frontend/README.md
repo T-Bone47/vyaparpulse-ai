@@ -18,7 +18,7 @@ VITE_BACKEND_URL=http://127.0.0.1:8000
 VITE_VOICE_URL=http://127.0.0.1:8203
 ```
 
-Vite embeds these settings during builds. Remove local overrides when building the standalone demo. The ledger uses a single default merchant. Sales and confirmation metadata created with sync enabled wait locally for retry when disconnected. Voice mode can stream audio to the configured voice service, which stores drafts. Use test records only.
+Vite embeds these settings during builds. Remove local overrides when building the standalone demo. The ledger uses a single default merchant. Sales and confirmation metadata created with sync enabled wait locally for retry when disconnected. Voice mode can stream microphone audio to the configured service. Use the updated service with the read-only `/ws/draft` and `/api/voice/draft` routes. The standalone console still writes to its own store. Use test records only.
 
 ## Standalone regression run
 

@@ -1,7 +1,6 @@
 import { billTotal, anonymous } from '../utils/money';
 import { readDraft, saveDraft, forgetDraft, type DraftLine } from '../services/saleDraft';
-import { native, vigil } from '../services/recognition';
-import { ClientExtractor } from '../engine/clientExtractor';
+import { parseVoiceBill } from '../engine/voiceBill';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
@@ -18,8 +17,8 @@ import { sampleParsedSale } from '../data/mockData';
 import { formatRupees, itemSummary } from '../utils/format';
 import { useApp } from '../contexts/AppContext';
 import { VoiceAgentClient, type VoiceAgentEvent } from '../services/voiceAgentClient';
-import { OfflineVoiceAdapter } from '../services/offlineVoiceAdapter';
-import { mapVoiceToCanonical } from '../services/canonicalTransaction';
+import { startDictation, type Dictation } from '../services/offlineVoiceAdapter';
+import type { VoiceTransaction } from '../services/canonicalTransaction';
 import type { ChangeImpact, LineItem, PaymentMethod, Transaction } from '../types';
 
 type Phase = 'idle' | 'listening' | 'parsing' | 'review' | 'manual' | 'saved';
@@ -29,7 +28,7 @@ const DEFAULT_VOICE_URL = import.meta.env.VITE_VOICE_URL;
 
 export function RecordSale() {
   const navigate = useNavigate();
-  const { addSale, offline, transactions, impact, mode } = useApp();
+  const { addSale, offline, transactions, impact, mode, sakshamAnalyses } = useApp();
   const [phase, setPhase] = React.useState<Phase>('idle');
   const [transcript, setTranscript] = React.useState('');
   const [items, setItems] = React.useState<LineItem[]>([]);
@@ -67,8 +66,9 @@ export function RecordSale() {
   const [voiceError, setVoiceError] = React.useState<string | null>(null);
   const timers = React.useRef<number[]>([]);
   const autoStopTimer = React.useRef<number | null>(null);
-  const activeModeRef = React.useRef<'remote' | 'offline'>('remote');
-  const offlineVoiceAdapterRef = React.useRef(new OfflineVoiceAdapter());
+  const dictation = React.useRef<Dictation | null>(null);
+  const request = React.useRef(0);
+  const [units, setUnits] = React.useState<string[]>([]);
   const voiceClient = React.useMemo(
     () => (mode === 'live' && DEFAULT_VOICE_URL ? new VoiceAgentClient(DEFAULT_VOICE_URL) : null),
     [mode],
@@ -84,11 +84,12 @@ export function RecordSale() {
   React.useEffect(
     () => () => {
       voiceClient?.stopListening(false);
-      offlineVoiceAdapterRef.current.stopListening();
+      request.current++;
+      dictation.current?.abort();
       timers.current.forEach((t) => window.clearTimeout(t));
       if (autoStopTimer.current) window.clearTimeout(autoStopTimer.current);
     },
-    [],
+    [voiceClient],
   );
 
   const total = billTotal(items);
@@ -119,127 +120,101 @@ export function RecordSale() {
     timers.current.push(t);
   };
 
-  const finishListeningLiveRef = React.useRef<() => void>(() => {});
-
-  // --- LIVE MODE: dual-mode voice (remote voice agent -> local on-device fallback) ---
   const startListeningLive = async () => {
+    const id = ++request.current;
+    dictation.current?.abort();
+    dictation.current = null;
     clearAutoTimers();
     setPhase('listening');
     setTranscript('');
     setVoiceError(null);
+    setUnits([]);
+    let stopping = false;
 
-    // Safety timeout: auto-finalize after 5 seconds if merchant doesn't tap stop
-    autoStopTimer.current = window.setTimeout(() => {
-      finishListeningLiveRef.current();
-    }, 5000);
-
+    const complete = (text: string, remote?: VoiceTransaction, error?: string) => {
+      if (request.current !== id) return;
+      request.current++;
+      clearAutoTimers();
+      voiceClient?.stopListening(false);
+      setTranscript(text);
+      const result = parseVoiceBill(
+        text,
+        sakshamAnalyses.map((a) => a.product),
+        remote,
+      );
+      if (!result.ok || error) {
+        setPhase('idle');
+        if (!result.ok && result.cancelled) {
+          setTranscript('');
+          return;
+        }
+        setVoiceError(error || (!result.ok ? result.reason : null));
+        return;
+      }
+      setItems(result.items);
+      setUnits(result.units);
+      setVoiceConfidence(remote?.confidence ?? null);
+      setCustomerName(result.customer);
+      setAmbiguous(false);
+      setPhase('review');
+    };
+    const failed = () =>
+      complete(
+        '',
+        undefined,
+        'Could not hear a complete sale. Check speech access or enter it manually.',
+      );
+    const stopRemote = () => {
+      if (request.current !== id || stopping) return;
+      stopping = true;
+      clearAutoTimers();
+      setPhase('parsing');
+      autoStopTimer.current = window.setTimeout(failed, 5000);
+      voiceClient?.stopListening();
+    };
     const handleEvent = (event: VoiceAgentEvent) => {
-      if (event.type === 'partial' || event.type === 'wake' || event.type === 'heard') {
+      if (request.current !== id) return;
+      if (event.type === 'partial' || event.type === 'heard') {
         setTranscript(event.text);
-        if (event.text && event.text.trim()) {
+        if (!stopping && event.text.trim()) {
           clearAutoTimers();
-          autoStopTimer.current = window.setTimeout(() => {
-            finishListeningLiveRef.current();
-          }, 2000);
+          autoStopTimer.current = window.setTimeout(stopRemote, 2500);
         }
       } else if (event.type === 'result') {
-        clearAutoTimers();
-        setTranscript(event.transcript);
-        if (event.cancelled) {
-          setPhase('idle');
-          return;
-        }
-        const parts = event.transcript.split(
-          /\s+and\s+(?=\d|one |two |three |four |five |six |seven |eight |nine |ten )|[,;]\s+(?=\d)/i,
-        );
-        if (parts.length > 1) {
-          const lines = parts.map((part) => ClientExtractor.extract(part).transaction);
-          if (lines.every((line) => line && line.item && line.item !== 'Unspecified item')) {
-            setItems(lines.flatMap((line) => mapVoiceToCanonical(line!).items));
-            setCustomerName(lines.find((line) => line?.customer)?.customer ?? 'Walk-in customer');
-            setVoiceConfidence(null);
-            setAmbiguous(false);
-            setPhase('review');
-          } else {
-            setVoiceError('Could not read every item. Please enter the bill manually.');
-            setPhase('idle');
-          }
-          return;
-        }
-        if (!event.accepted || !event.transaction) {
-          setVoiceError("Didn't catch the sale details.");
-          setPhase('idle');
-          return;
-        }
-        const canonical = mapVoiceToCanonical(event.transaction);
-        setItems(canonical.items.map((i) => ({ name: i.name, qty: i.qty, unitPrice: i.unitPrice })));
-        setVoiceConfidence(event.transaction.confidence);
-        setAmbiguous(false);
-        setCustomerName(canonical.customerName);
-        setPhase('review');
-      } else if (event.type === 'error') {
-        clearAutoTimers();
-        setVoiceError("Didn't catch the sale details.");
-        setPhase('idle');
-      }
+        if (event.cancelled) complete('cancel');
+        else if (event.accepted && event.transaction) complete(event.transcript, event.transaction);
+        else
+          complete(
+            event.transcript,
+            undefined,
+            'Could not read the full sale. Repeat it or enter it manually.',
+          );
+      } else if (event.type === 'error' || event.type === 'timeout') failed();
     };
-
     if (voiceClient) {
+      dictation.current = { stop: stopRemote, abort: () => voiceClient.stopListening(false) };
       try {
-        activeModeRef.current = 'remote';
         await voiceClient.startListening(handleEvent);
+        if (request.current === id && !stopping && !autoStopTimer.current)
+          autoStopTimer.current = window.setTimeout(stopRemote, 15000);
         return;
-      } catch (remoteErr) {
-        console.log('Remote voice agent unreachable; attempting offline voice recognition.', remoteErr);
-      }
-    }
-
-    if (native) {
-      clearAutoTimers();
-      try {
-        const { text } = await vigil.dictate();
-        const parsed = ClientExtractor.extract(text);
-        handleEvent({
-          type: 'result',
-          accepted: parsed.ok,
-          cancelled: !!parsed.cancel,
-          reason: parsed.reason ?? '',
-          transaction: parsed.transaction,
-          transcript: text,
-        });
       } catch {
-        setPhase('idle');
-        setVoiceError('Voice input unavailable. Enter the sale manually.');
+        if (request.current !== id || stopping) return;
+        voiceClient.stopListening(false);
+        clearAutoTimers();
       }
-      return;
     }
-    // Browser speech support depends on the platform.
-    activeModeRef.current = 'offline';
     try {
-      await offlineVoiceAdapterRef.current.startListening(handleEvent);
-    } catch (offlineErr) {
-      clearAutoTimers();
-      setPhase('idle');
-      setVoiceError("Didn't catch the sale details.");
+      dictation.current = startDictation(complete, failed, setTranscript);
+    } catch {
+      failed();
     }
   };
 
-  const finishListeningLive = React.useCallback(() => {
-    clearAutoTimers();
+  const finishListeningLive = () => {
     setPhase('parsing');
-    // Safety timeout in case backend/socket never responds (never hang on 'Reading your sale...')
-    autoStopTimer.current = window.setTimeout(() => {
-      setPhase('idle');
-      setVoiceError("Didn't catch the sale details.");
-    }, 4000);
-    if (activeModeRef.current === 'remote') {
-      voiceClient?.stopListening();
-    } else {
-      offlineVoiceAdapterRef.current.stopListening();
-    }
-  }, [clearAutoTimers, voiceClient]);
-
-  finishListeningLiveRef.current = finishListeningLive;
+    dictation.current?.stop();
+  };
 
   const startListening = mode === 'live' ? startListeningLive : startListeningDemo;
   const finishListening = mode === 'live' ? finishListeningLive : finishListeningDemo;
@@ -287,6 +262,7 @@ export function RecordSale() {
     setItems([]);
     setSaved(null);
     setVoiceConfidence(null);
+    setUnits([]);
     setVoiceError(null);
   };
 
@@ -369,7 +345,7 @@ export function RecordSale() {
               </p>
             ) : null}
             {voiceError ? (
-              <div className="rounded-vp border border-red-200 bg-red-50 p-4 text-center">
+              <div role="alert" className="rounded-vp border border-red-200 bg-red-50 p-4 text-center">
                 <p className="text-vp-body font-semibold text-red-700">{voiceError}</p>
                 <div className="mt-3 flex items-center justify-center gap-3">
                   <button
@@ -410,6 +386,7 @@ export function RecordSale() {
               setPending(undefined);
               setItems(picked);
               setVoiceConfidence(null);
+              setUnits([]);
               setCustomerName(name);
               setAmbiguous(false);
               setTranscript('');
@@ -432,6 +409,8 @@ export function RecordSale() {
             ambiguous={ambiguous}
             method={method}
             voiceConfidence={voiceConfidence}
+            transcript={mode === 'live' ? transcript : undefined}
+            units={units}
             onPickCustomer={(name) => {
               setCustomerName(name);
               setAmbiguous(false);

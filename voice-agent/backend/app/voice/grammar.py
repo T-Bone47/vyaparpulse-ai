@@ -30,6 +30,7 @@ CORE_WORDS = {
     "rupees", "rupee", "rs", "paisa",
     # quantity and rate
     "each", "per", "piece", "pieces", "plate", "plates", "half", "full",
+    "cup", "cups", "kg", "packet", "packets",
     "and", "for", "of", "a", "the", "one",
     # corrections
     "cancel", "undo", "delete", "remove",

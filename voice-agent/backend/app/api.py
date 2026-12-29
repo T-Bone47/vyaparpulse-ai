@@ -73,6 +73,18 @@ def voice_wake(enabled: bool = Body(..., embed=True)) -> dict:
     return agent.set_wake_enabled(enabled)
 
 
+@router.post("/api/voice/draft")
+def voice_draft(command: TextCommand) -> dict:
+    """Preview typed speech with the same read-only semantics as /ws/draft."""
+    result = agent.preview_transcript(command.text, command.confidence)
+    return {
+        "accepted": result.ok,
+        "cancelled": result.cancel,
+        "reason": result.reason,
+        "transaction": result.transaction.model_dump(mode="json") if result.transaction else None,
+    }
+
+
 @router.post("/api/voice/text")
 def voice_text(command: TextCommand) -> dict:
     """Same pipeline as speech, typed. Useful for testing without a mic."""
@@ -192,6 +204,7 @@ def put_products(products: list[Product]) -> list[Product]:
 # -- live events ---------------------------------------------------------
 
 
+@router.websocket("/ws/draft")
 @router.websocket("/ws/audio")
 async def websocket_audio(ws: WebSocket) -> None:
     """The phone's microphone, streamed in.
@@ -212,8 +225,8 @@ async def websocket_audio(ws: WebSocket) -> None:
         await ws.close()
         return
 
-    session = StreamSession()
-    await ws.send_json({"type": "hello", **session.state(), "sample_rate": engine.sample_rate})
+    session = StreamSession(draft_only=ws.url.path.endswith("/ws/draft"))
+    await ws.send_json({**session.state(), "type": "hello", "sample_rate": engine.sample_rate})
 
     try:
         while True:

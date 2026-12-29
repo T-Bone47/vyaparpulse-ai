@@ -1,123 +1,93 @@
-import type { VoiceAgentEvent } from './voiceAgentClient';
-import { ClientExtractor } from '../engine/clientExtractor';
+import { native, vigil } from './recognition';
 
-export class OfflineVoiceAdapter {
-  private recognition: any = null;
-  private isListening = false;
-  private currentTranscript = '';
-  private onEventCallback: ((event: VoiceAgentEvent) => void) | null = null;
-  private stopTimer: number | null = null;
+interface SpeechInput {
+  lang: string;
+  interimResults: boolean;
+  onend: () => void;
+  onerror: () => void;
+  onresult: (event: { results: SpeechRecognitionResultList }) => void;
+  start(): void;
+  stop(): void;
+  abort(): void;
+}
+type SpeechConstructor = new () => SpeechInput;
+export type Dictation = { stop(): void; abort(): void };
 
-  async startListening(onEvent: (event: VoiceAgentEvent) => void): Promise<void> {
-    this.currentTranscript='';
-    this.isListening = true;
-    this.currentTranscript = '';
-    this.onEventCallback = onEvent;
-
-    const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-
-    if (!SpeechRec) {
-      throw new Error('On-device speech recognition is not supported in this environment.');
-    }
-
+// A session owns its callbacks. Late results after navigation, retry or typing
+// must never replace a newer bill or question.
+export function startDictation(
+  onFinal: (text: string) => void,
+  onError: () => void,
+  onPartial?: (text: string) => void,
+): Dictation {
+  let active = true;
+  let rec: SpeechInput | undefined;
+  let timer: number | undefined;
+  const finish = (text?: string) => {
+    if (!active) return;
+    active = false;
+    window.clearTimeout(timer);
+    if (text?.trim()) onFinal(text.trim());
+    else onError();
+  };
+  const abort = () => {
+    active = false;
+    window.clearTimeout(timer);
     try {
-      const rec = new SpeechRec();
-      this.recognition = rec;
-      rec.lang = 'en-IN';
-      rec.continuous = false;
-      rec.interimResults = true;
-      rec.maxAlternatives = 1;
+      rec?.abort();
+    } catch {
+      /* Already stopped. */
+    }
+  };
+  const timeout = () => {
+    finish();
+    abort();
+  };
+  const stop = () => {
+    if (!active) return;
+    if (!rec) return finish();
+    window.clearTimeout(timer);
+    timer = window.setTimeout(timeout, 4000);
+    try {
+      rec.stop();
+    } catch {
+      timeout();
+    }
+  };
 
-      rec.onstart = () => {
-        if (!this.isListening) {
-          try { rec.stop(); } catch { /* Best effort during shutdown. */ }
-        }
-      };
-
-      rec.onresult = (event: any) => {
-        if (!this.isListening) return;
-        let interim = '';
-        let final = '';
-
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          const item = event.results[i];
-          if (item.isFinal) {
-            final += item[0].transcript;
-          } else {
-            interim += item[0].transcript;
-          }
-        }
-
-        const candidate = (final || interim).trim();
-        if (candidate) {
-          this.currentTranscript = candidate;
-          this.onEventCallback?.({ type: 'partial', mode: 'local', text: candidate });
-        }
-
-        if (final) {
-          this.finalize(final);
-        }
-      };
-
-      rec.onerror = (err: any) => {
-        if (!this.isListening) return;
-        console.warn('OfflineVoiceAdapter: recognition error', err);
-        // If error or no speech, handle gracefully
-        if (this.currentTranscript) {
-          this.finalize(this.currentTranscript);
-        } else {
-          this.onEventCallback?.({ type: 'error', message: "Didn't catch the sale details." });
-        }
-      };
-
-      rec.onend = () => {
-        if (!this.isListening) return;
-        if (this.currentTranscript) {
-          this.finalize(this.currentTranscript);
-        } else {
-          this.onEventCallback?.({ type: 'error', message: "Didn't catch the sale details." });
-        }
-      };
-
+  if (native) {
+    void vigil.dictate().then(
+      ({ text }) => finish(text),
+      () => finish(),
+    );
+  } else {
+    const browser = window as Window & {
+      SpeechRecognition?: SpeechConstructor;
+      webkitSpeechRecognition?: SpeechConstructor;
+    };
+    const Speech = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
+    if (!Speech) throw new Error('Speech unavailable');
+    rec = new Speech();
+    rec.lang = 'en-IN';
+    rec.interimResults = !!onPartial;
+    rec.onresult = (event) => {
+      if (!active) return;
+      const parts = Array.from(event.results);
+      const text = parts
+        .map((part) => part[0]?.transcript)
+        .join(' ')
+        .trim();
+      if (parts.length && parts.every((p) => p.isFinal)) finish(text);
+      else onPartial?.(text);
+    };
+    rec.onend = rec.onerror = () => finish();
+    timer = window.setTimeout(timeout, 20000);
+    try {
       rec.start();
-    } catch (err) {
-      this.isListening = false;
-      throw err;
+    } catch (error) {
+      abort();
+      throw error;
     }
   }
-
-  stopListening(): void {
-    this.isListening = false;
-    if (this.stopTimer) {
-      window.clearTimeout(this.stopTimer);
-      this.stopTimer = null;
-    }
-
-    if (this.recognition) {
-      try {
-        this.recognition.stop();
-      } catch { /* Best effort during shutdown. */ }
-      this.recognition = null;
-    }
-
-    if (this.currentTranscript) {
-      this.finalize(this.currentTranscript);
-    }
-  }
-
-  private finalize(text: string): void {
-    if (!this.onEventCallback) return;
-    const cb = this.onEventCallback;
-    this.onEventCallback = null;
-
-    const extraction = ClientExtractor.extract(text);
-    cb({
-      type: 'result',
-      accepted: extraction.ok,
-      cancelled: !!extraction.cancel,
-      reason: extraction.reason ?? '',
-      transcript: text,
-      transaction: extraction.transaction,
-    });
-  }
+  return { stop, abort };
 }
