@@ -179,6 +179,10 @@ test('read a UPI payment QR locally without navigation or authorisation', async 
     .setInputFiles({ name: 'payment.png', mimeType: 'image/png', buffer });
   await p.getByRole('heading', { name: 'Stop. Do not pay.' }).waitFor();
   await p.getByText('₹2,500 · testshop@bank').waitFor();
+  assert.equal(await p.getByLabel('Payment request or message').inputValue(), '');
+  await p.getByText('Compare with your invoice').click();
+  await fill(p, 'Expected UPI ID', 'different@bank');
+  await p.getByText(/UPI ID differs/).waitFor();
   assert.equal(new URL(p.url()).pathname, '/protect');
   assert.equal(await p.locator('a[href^="upi:"]').count(), 0);
 });
@@ -388,4 +392,44 @@ test('voice preserves multi-line totals and does not commit a draft', async (t) 
   await link(p, 'Ask Saksham');
   await button(p, 'What are today’s sales?').click();
   await p.getByRole('heading', { name: '₹0 in sales today' }).waitFor();
+});
+
+test('observation is opt-in, survives restart and can be erased without deleting bills or replay checks', async (t) => {
+  const p = await voiceShop(t);
+  await button(p, 'My shop').click();
+  await button(p, 'Shop pilot').click();
+  await button(p, 'Start observation').click();
+  await button(p, 'Stop observation').waitFor();
+  await p.reload();
+  await button(p, 'Stop observation').waitFor();
+  for (const buyer of ['One', 'Two']) {
+    await link(p, 'Sell');
+    await button(p, 'Enter manually').click();
+    await fill(p, 'Customer', buyer);
+    await fill(p, 'Item 1', 'Rice');
+    await fill(p, 'Price each (₹)', '90');
+    await button(p, /Review bill/).click();
+    await button(p, /Confirm sale/).click();
+    await button(p, 'Check payment').click();
+    await p.getByText('Observation mode', { exact: true }).waitFor();
+    await button(p, 'I checked my bank app').click();
+    await fill(p, '12-digit reference from your bank', '123456789012');
+    await button(p, /Confirm manually/).click();
+    if (buyer === 'One') await p.getByText('Manual confirmation', { exact: true }).waitFor();
+    else await p.getByText(/Already used/).waitFor();
+  }
+  await link(p, 'Home');
+  await button(p, 'My shop').click();
+  await button(p, 'Shop pilot · On').click();
+  for (const label of ['Duplicate attempts stopped', 'Manual checks recorded']) {
+    assert.equal(await p.getByText(label).locator('..').locator('dd').innerText(), '1');
+  }
+  await button(p, 'Clear results').click();
+  await button(p, 'Delete pilot counts').click();
+  await p.getByText('No observations yet.').waitFor();
+  await button(p, 'Stop observation').click();
+  await button(p, 'Start observation').waitFor();
+  await link(p, 'Ledger');
+  await p.getByText('Two', { exact: true }).first().waitFor();
+  await p.getByText('One', { exact: true }).first().waitFor();
 });

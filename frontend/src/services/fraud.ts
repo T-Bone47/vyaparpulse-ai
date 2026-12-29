@@ -16,9 +16,7 @@ function money(value: string) {
   return n > 0 && n <= 1e12 ? n.toFixed(2) : '';
 }
 
-export function assess(raw: string, context: Context = {}) {
-  const reasons: Reason[] = [];
-  const add = (code: string, why: string, stop = true) => reasons.push({ code, why, stop });
+export function extractSignals(raw: string) {
   const text = raw
     .slice(0, 8192)
     .normalize('NFKC')
@@ -57,7 +55,6 @@ export function assess(raw: string, context: Context = {}) {
   const amount = prices.length === 1 ? prices[0] : '';
   const body = fullText.replace(/[a-z0-9._-]{1,128}@[a-z0-9.-]{1,64}/g, ' ');
   const receiving =
-    context.receiving ||
     /\b(?:receive|get money|claim|refund|cashback|reward|prize|paise (?:lene|pane|milenge)|paisa milega)\b|पाने|प्राप्त|इनाम|रिफंड/.test(
       body,
     );
@@ -77,17 +74,14 @@ export function assess(raw: string, context: Context = {}) {
       body,
     );
   const caller =
-    context.caller ||
     /\b(?:bank (?:officer|support|agent|manager|executive)|from (?:the )?bank|sbi support|calling from|customer care|help ?desk|support|kyc|police|rbi|courier|bank officer)\b|बैंक|अधिकारी|पुलिस/.test(
       body,
     );
   const pressure =
-    context.pressure ||
     /\b(?:urgent\w*|immediately|right now|pay now|block(?:ed)?|suspend\w*|expire\w*|arrest\w*|stay on (?:the )?(?:line|call)|jaldi|abhi)\b|तुरंत|बंद हो/.test(
       body,
     );
   const secret =
-    context.secret ||
     /\b(?:share|tell|send|give|read out|confirm|batao|forward)\b.{0,30}\b(?:otp|(?:upi )?pin|password|cvv|code)\b|\b(?:otp|pin)\s+(?:batao|bhejo)|(?:ओटीपी|पिन).{0,15}(?:बता|भेज)/.test(
       body.replace(/\b(?:never|do not|don.t)\s+(?:share|tell|give|send)\b/g, ''),
     );
@@ -96,7 +90,7 @@ export function assess(raw: string, context: Context = {}) {
       body,
     );
 
-  if (
+  const ambiguous =
     raw.length > 8192 ||
     ids.length > 1 ||
     prices.length > 1 ||
@@ -108,8 +102,41 @@ export function assess(raw: string, context: Context = {}) {
         p.getAll('am').length > 1 ||
         (p.has('am') && !money(p.get('am')!)) ||
         p.getAll('cu').some((v) => v.toUpperCase() !== 'INR'),
-    )
-  )
+    );
+  const transfer = /safe account|verification (?:payment|deposit)|security transfer|digital arrest/.test(
+    body,
+  );
+  return {
+    amount,
+    payee,
+    closed,
+    collect,
+    authorize,
+    receiving,
+    caller,
+    pressure,
+    secret,
+    remote,
+    transfer,
+    ambiguous,
+  };
+}
+
+export type RequestSignals = ReturnType<typeof extractSignals>;
+
+export function assess(raw: string, context: Context = {}) {
+  return assessSignals(extractSignals(raw), context);
+}
+
+export function assessSignals(signals: RequestSignals, context: Context = {}) {
+  const { amount, payee, closed, collect, authorize, remote, transfer, ambiguous } = signals;
+  const receiving = signals.receiving || context.receiving;
+  const caller = signals.caller || context.caller;
+  const pressure = signals.pressure || context.pressure;
+  const secret = signals.secret || context.secret;
+  const reasons: Reason[] = [];
+  const add = (code: string, why: string, stop = true) => reasons.push({ code, why, stop });
+  if (ambiguous)
     add(
       'ambiguous',
       'The request has incomplete or conflicting payment details. Ask for a fresh invoice through a known contact.',
@@ -129,7 +156,7 @@ export function assess(raw: string, context: Context = {}) {
       'remote',
       'Screen sharing or remote access can expose your banking app. Close the session before opening it.',
     );
-  if (/safe account|verification (?:payment|deposit)|security transfer|digital arrest/.test(body))
+  if (transfer)
     add(
       'transfer',
       'Moving money to a so-called safe account or paying to prove your identity can transfer it to a scammer.',

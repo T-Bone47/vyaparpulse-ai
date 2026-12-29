@@ -4,6 +4,15 @@
 
 [Download the Android debug APK](https://github.com/T-Bone47/vyaparpulse-ai/raw/refs/heads/feature/vigil-prototype/app-debug.apk) · [Android setup](ANDROID_SETUP.md) · [Browser testing](frontend/README.md) · [Test report](docs/VIGIL_QA.md)
 
+## Incoming UPI checks in 1.5
+
+1. Use **My shop → Shop pilot → Start observation** for a controlled trial. In this mode an alert match leaves the bill pending. The demo shop stays separate.
+2. In **Verify**, optionally grant Android Notification Access for supported alerts. Record a UPI sale, then share the receipt image to Vigil. Select the correct pending bill and tap **Check credit alert**. Sharing never confirms a bill.
+3. If an alert is missing, SMS or dual-SIM delivery may be slow. Keep Verify open for up to 30 seconds and tap **Check again** if prompted. Check the credit directly in your bank app before handing over goods.
+4. In observation mode compare the exact reference and amount with the bank entry, then record **Credit present** or **Credit absent**. This updates counts only. Use **I checked my bank app** separately to record a confirmed deposit.
+
+No Soundbox, bank login or PIN is required by Vigil. See the [field checklist and billing-app example](docs/PILOT_AND_PARTNERS.md) before involving merchants. This is a debug build for controlled testing.
+
 ## Voice billing and Saksham in 1.4
 
 Use **My shop** for real speech. The demo shop replays a sample sale when you tap the Sell microphone.
@@ -72,13 +81,15 @@ The safety guidance draws on the [RBI fraud awareness booklet](https://www.rbi.o
 
 ## What a match means
 
-An alert match requires a pending UPI bill, an unambiguous screenshot with a full 12-digit reference, amount and time, and a recent supported incoming credit notification on the merchant's Android device. The amount must agree to the paise and the references must match. The check uses a 15-minute window. A missing, ambiguous, stale or previously used reference cannot close a bill automatically.
+An alert match requires a pending UPI bill, a completed UPI receipt with a full 12-digit reference, amount and time, and a recent supported incoming credit notification on the merchant's Android device. The amount must agree to the paise and the references must match. Both the receipt and the alert must explicitly identify UPI. A bare UTR, a payee handle or an amount alone is insufficient. The check uses a 15-minute window. A missing, ambiguous, stale or previously used reference cannot close a bill automatically.
 
 **Vigil has no direct bank connection.** A notification match cannot guarantee settlement. Check the actual credit in your bank app before relying on it. If a notification is missing, recheck after it arrives or use **I checked my bank app** after verifying the deposit yourself. Enter the full reference from your bank. The browser supports screenshot OCR and manual confirmation. Its automatic matching example uses the sample shop.
 
 ## Storage and connectivity
 
-The default build runs without a server. Bills, invoice fields and used reference hashes live in this installation's IndexedDB. Clearing app or site storage or uninstalling deletes them. The app keeps recent parsed credit details in memory only. Android can clear them when the process stops. Vigil does not read the SMS inbox or send payment screenshots and notification bodies to the ledger service. Speech recognition may use a network depending on the device and chosen service.
+The default build runs without a server. Bills, invoice fields and used reference hashes live in this installation's IndexedDB. Clearing app or site storage or uninstalling deletes them. The credit cache keeps parsed details in memory with a 15-minute eligibility window. Reconnecting may restore recent notifications still visible to Android. Only a requested reference is queried by the incoming checker. SMS requires a supported default messaging app and consistent sender metadata including an allowed sender address. Missing or numeric addresses require manual review. App package names and sender metadata cannot prove account ownership.
+
+Vigil processes incoming images locally and does not save the image or raw notification to the ledger. The app drops raw shared text after extraction. A share awaiting the web interface can remain in memory for up to 30 seconds. Text you type in the outgoing checker stays editable until cleared or closed. Originals in other apps, the gallery, clipboard or Android notification history are outside Vigil’s control. Vigil does not read the SMS inbox or send payment screenshots and notification bodies to the ledger service. Speech recognition may use a network depending on the device and chosen service.
 
 Optional development services support bill sync, ML forecasting and server speech recognition. Only use them on a trusted test network with disposable data. They lack production merchant authentication. Invoices remain local. Independent devices can accept the same reference while disconnected. When both sync to the same server, the second conflicting confirmation is rejected and the ledger is reconciled. Review any conflict against the bank account.
 

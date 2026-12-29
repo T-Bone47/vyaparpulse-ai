@@ -1,6 +1,32 @@
+# Vigil 1.5 • Incoming UPI checks
+
+The [debug APK](../app-debug.apk) is version 1.5, code 6, package `com.vigil.merchant`, 51,835,607 bytes. SHA-256 digest
+`7dd94a76ca96a278f0b93214d91a973022ed00c7166bdcf42aa82d23232e9eab`.
+
+## Verified on this build
+
+| Area | Result |
+| --- | --- |
+| Packaging | Verified v2 signature with the same certificate as 1.4. All eight non-browser-OCR web assets matched the production build byte for byte. No READ_SMS or RECEIVE_SMS in the packaged manifest. Android lint found no issues. |
+| Android 15 emulator | 11 passed, zero skipped, including one template. No active network. Real WebView, offline OCR of generated receipts, delayed matching, unsupported notifications, manual review of a shared bill, observation mode, request warnings, voice callback, Saksham, repayment, replay and navigation. |
+| Upgrade | Installed the prior 1.4 artifact over the disposable emulator’s test installation, then installed the delivered 1.5 APK with data retained. Cold launch succeeded and the existing synthetic ledger was visible. |
+| JVM | 17 passed including one template. Synthetic sender and amount examples for all five banks, conflicting amounts, timestamps, status, network, numeric sender, reversal and repost checks. |
+| Frontend | ESLint, TypeScript and production build passed. 26 Node tests, 96 economic checks and the live economics script passed. Vite warned that the main JavaScript chunk was 574 kB before gzip. |
+| Browser | 16 production Chromium scenarios and the separate shop walkthrough passed. Playwright connected to a separately launched Chromium process. Includes voice error handling, Saksham stock calculations, OCR, pending bills, duplicate prevention across reload and local pilot counts. |
+
+The regression tests cover “has not been credited”, non-UPI transfers with a UTR, a payee address ending in @upi without explicit UPI wording, a beneficiary update, a display name without a sender URI, conflicting amounts and a reversal that outlives the initial alert. A detected reversal prevents matching in the active window. There is no automatic reversal of an earlier ledger settlement.
+
+## Privacy and field limits
+
+After instrumentation, a targeted scan found no sample sender, reference or raw payment markers in 1,204 app-UID log lines or 68 private app files on the disposable emulator. The scan included two fixed synthetic references, AD-SBIUPI-T, the sample credit phrase, receipt patterns and the billing payload prefix. Other identifiers may persist as ledger data. This check cannot establish forensic deletion, network behavior on a connected device or removal of copies in other apps.
+
+The delayed-alert test passed a constructed MessagingStyle notification to extraction. Actual Android delivery from the banks, carriers, default messaging apps and dual-SIM phones remains unverified. Voice results were supplied to the speech callback. Recognition with a live microphone remains device-dependent. The 11 allowed headers were checked against the [June 2020 TRAI list](https://www.trai.gov.in/sites/default/files/2024-09/List_SMS_Headers_16062020_0.pdf), pages 90, 200, 213, 253 and 374–377. Current [registry verification](https://smsheader.trai.gov.in/loginpage) remains open.
+
+Use the [pilot and partner checklist](PILOT_AND_PARTNERS.md) before field testing. A notification match is supporting evidence. Verify the receiving account and actual credit independently.
+
 # Vigil 1.4 • Voice billing and Saksham
 
-The [Android debug APK](../app-debug.apk) has version code 5 and a verified v2 signature. The eight production web assets matched byte for byte. SHA-256 digest
+The [1.4 debug APK](https://github.com/T-Bone47/vyaparpulse-ai/blob/f8717d44461faa71398af7b78018e4ff018a0e38/app-debug.apk) has version code 5 and a verified v2 signature. The eight production web assets matched byte for byte. SHA-256 digest
 `1ea2b588a9bfa3717b8958c5943a46bd891875d53e6fda50cc9a5e2f517a5573`.
 
 ## What the tests covered

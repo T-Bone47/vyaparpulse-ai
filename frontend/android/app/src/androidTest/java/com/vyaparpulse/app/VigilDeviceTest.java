@@ -3,6 +3,9 @@ package com.vyaparpulse.app;
 import static org.junit.Assert.*;
 
 import android.app.Activity;
+import android.app.Notification;
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.Person;
 import android.app.Instrumentation;
 import android.content.IntentFilter;
 import android.speech.RecognizerIntent;
@@ -231,14 +234,104 @@ public class VigilDeviceTest {
                     + ")).value;el.dispatchEvent(new Event('change',{bubbles:true}));})()");
                 tap(s, "Check credit alert");
                 see(s, "No matching credit");
-                // Synthetic parser input in the test process only. This does not post a notification.
+                see(s, "dual-SIM");
                 long now = System.currentTimeMillis();
-                CreditListener.credits.add(CreditParser.parse("Test fixture",
-                    "INR 2500 credited via UPI Ref " + reference, now), now);
+                Notification note = sms(ctx, "tel:AD-SBIUPI-T", reference, now);
+                assertTrue(CreditListener.extract(note, SMS, now, now, null));
+                see(s, "A matching alert arrived");
                 tap(s, "Check again");
                 see(s, "Credit alert matched");
-                see(s, "Test fixture");
+                see(s, "SBI SMS");
             });
+        } finally {
+            CreditListener.credits.clear();
+        }
+    }
+
+    private static final String SMS = "com.google.android.apps.messaging";
+    private static Notification sms(Context ctx, String uri, String ref, long now) {
+        Person sender = new Person.Builder().setName("AD-SBIUPI-T").setUri(uri).build();
+        Person me = new Person.Builder().setName("Merchant").build();
+        Notification note = new NotificationCompat.Builder(ctx, "fixture")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setStyle(new NotificationCompat.MessagingStyle(me).setGroupConversation(false)
+                .addMessage("INR 2500 credited via UPI Ref " + ref, now, sender))
+            .build();
+        note.extras.putCharSequence(Notification.EXTRA_TITLE, "AD-SBIUPI-T");
+        return note;
+    }
+
+    @Test public void displayNamesAndUnsupportedSourcesCannotSupplyCredit() {
+        requireTestShop();
+        Context ctx = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        long now = System.currentTimeMillis();
+        String ref = "001234567890";
+        CreditListener.credits.clear();
+        try {
+            Notification plain = new NotificationCompat.Builder(ctx, "fixture")
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle("AD-SBIUPI-T")
+                .setContentText("INR 2500 credited via UPI Ref " + ref).build();
+            assertFalse(CreditListener.extract(plain, SMS, now, now, null));
+            assertFalse(CreditListener.extract(plain, ctx.getPackageName(), now, now, null));
+            for (String uri : new String[]{null, "tel:9000000000", "tel:AD-HDFCBK-T", "content://contacts/5"})
+                assertFalse(CreditListener.extract(sms(ctx, uri, ref, now), SMS, now, now, null));
+            assertFalse(CreditListener.extract(sms(ctx, "tel:SBIUPI", ref, now-CreditWindow.TTL), SMS, now, now, null));
+            assertTrue(CreditListener.credits.snapshot(now).isEmpty());
+            assertTrue(CreditListener.extract(plain, "com.phonepe.app.business", now, now, null));
+            assertTrue(CreditListener.extract(sms(ctx,"tel:SBIUPI",ref,now), SMS, now, now, null));
+            assertEquals(1, CreditListener.credits.snapshot(now).size());
+            plain.flags |= Notification.FLAG_GROUP_SUMMARY;
+            assertFalse(CreditListener.extract(plain, "com.phonepe.app.business", now, now, null));
+        } finally {
+            CreditListener.credits.clear();
+        }
+    }
+
+    @Test @SdkSuppress(minSdkVersion = 29)
+    public void sharedPartnerBillAndObservationRequireIndependentReview() throws Exception {
+        requireTestShop();
+        Context ctx = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        org.junit.Assume.assumeTrue(CreditListener.enabled(ctx));
+        String id = java.util.UUID.randomUUID().toString();
+        String text = "VIGIL_BILL {\"version\":1,\"billId\":\""+id+"\",\"totalPaise\":250000,"
+            + "\"items\":[{\"name\":\"Rice\",\"qty\":5,\"pricePaise\":50000}]}";
+        Intent sendBill = new Intent(ctx,MainActivity.class).setAction(Intent.ACTION_SEND)
+            .setType("text/plain").putExtra(Intent.EXTRA_TEXT,text).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try (ActivityScenario<MainActivity> s=ActivityScenario.launch(MainActivity.class)) {
+            tap(s,"My shop");
+            tap(s,"Shop pilot");
+            tap(s,"Start observation");
+            see(s,"Stop observation");
+            ctx.startActivity(sendBill);
+            see(s,"Unverified sender");
+            tap(s,"Add pending UPI bill");
+            see(s,"Observation mode");
+            String ref=Long.toString(System.currentTimeMillis()).substring(1);
+            withImage(ctx, ref, send->{
+                ctx.startActivity(send);
+                see(s,"Ref ending · "+ref.substring(8));
+                evaluate(s,"(()=>{const el=document.querySelector('select');el.value="+JSONObject.quote(id)
+                    +";el.dispatchEvent(new Event('change',{bubbles:true}));})()");
+                long now=System.currentTimeMillis();
+                assertTrue(CreditListener.extract(sms(ctx,"tel:SBIUPI",ref,now),SMS,now,now,null));
+                tap(s,"Check credit alert");
+                see(s,"The bill stays pending");
+                tap(s,"Credit present");
+                see(s,"Observation saved");
+                waitFor(s,"document.querySelector('select')?.value==="+JSONObject.quote(id));
+            });
+            ctx.startActivity(sendBill);
+            see(s,"This bill ID is already in your ledger");
+            tap(s,"Home");
+            tap(s,"My shop");
+            tap(s,"Shop pilot · On");
+            see(s,"Matched and present in bank");
+            tap(s,"Stop observation");
+            see(s,"Start observation");
+            tap(s,"Clear results");
+            tap(s,"Delete pilot counts");
+            see(s,"No observations yet");
         } finally {
             CreditListener.credits.clear();
         }
@@ -285,6 +378,7 @@ public class VigilDeviceTest {
         try (ActivityScenario<MainActivity> s = ActivityScenario.launch(message)) {
             see(s, "Stop. Do not pay.");
             see(s, "send money out instead");
+            waitFor(s,"document.querySelector('textarea')?.value===''");
             tap(s, "Clear check");
             tap(s, "Bank caller");
             see(s, "Hang up");

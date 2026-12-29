@@ -1,3 +1,4 @@
+import { countPilot, type Outcome } from '../services/pilot';
 import React from 'react';
 import type {
   LineItem,
@@ -260,6 +261,24 @@ function useLedger({ mode, dataState, offline, switchMode }: Props) {
     payments,
     customers,
     used: data.used,
+    pilot: demo ? undefined : data.pilot,
+    async configurePilot(on: boolean, clear = false) {
+      if (demo) return;
+      await change((prev) => ({
+        ...prev,
+        pilot: { on, counts: clear ? {} : (prev.pilot?.counts ?? {}) },
+      }));
+    },
+    async observe(provider: string, outcome: Outcome, delay: number | null = null) {
+      if (demo) return;
+      await change((prev) => {
+        if (!prev.pilot?.on) throw new Error('Observation stopped');
+        return {
+          ...prev,
+          pilot: { on: true, counts: countPilot(prev.pilot.counts, provider, outcome, delay) },
+        };
+      });
+    },
     today,
     week,
     health,

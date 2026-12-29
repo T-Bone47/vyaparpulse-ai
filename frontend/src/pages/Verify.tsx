@@ -4,19 +4,21 @@ import { ShieldQuestion, ScanLine, Bell, CircleCheck, TriangleAlert, ExternalLin
 import { AppBar } from '../components/shell/AppBar';
 import { Button } from '../components/ui/Button';
 import { useApp } from '../contexts/AppContext';
-import { native, vigil, recognizeImage } from '../services/recognition';
-import { matchingCredit, readClaim, evidenceId, type Claim } from '../services/verification';
+import { native, vigil, recognizeImage, type SharedItem } from '../services/recognition';
+import { matchingCredit, readClaim, evidenceId, windowMs, type Claim } from '../services/verification';
+import { providers } from '../services/pilot';
 import { looksLikeRequest } from '../services/fraud';
 import { formatRupees } from '../utils/format';
 type Props = {
   reviewRequest: (text: string) => void;
-  share?: { text?: string; error?: string };
+  share?: SharedItem;
   clearShare: () => void;
 };
 const sampleReference = '612345674821';
-const noMatch = 'No matching credit alert found. Check your bank app before handing over goods.';
+const noMatch =
+  'No matching credit alert yet. SMS can arrive late, especially on dual-SIM phones. Check your bank app before handing over goods.';
 export function Verify({ share, clearShare, reviewRequest }: Props) {
-  const { mode, transactions, settle, used, impact } = useApp();
+  const { mode, transactions, settle, used, impact, pilot, observe } = useApp();
   const demo = mode === 'demo';
   const [params] = useSearchParams();
   const navigate = useNavigate();
@@ -41,6 +43,87 @@ export function Verify({ share, clearShare, reviewRequest }: Props) {
   } | null>(null);
   const locked = useRef(false);
   const scanVersion = useRef(0);
+  const [observation, setObservation] = useState<{
+    matched: boolean;
+    source: string;
+    delay: number | null;
+  } | null>(null);
+  const [watching, setWatching] = useState(false);
+  const started = useRef<number | null>(null);
+  const [provider, setProvider] = useState('Other');
+  function clearCheck() {
+    setObservation(null);
+    setWatching(false);
+    started.current = null;
+    setProvider('Other');
+  }
+  useEffect(
+    () => () => {
+      scanVersion.current++;
+    },
+    [],
+  );
+  // Listen for a delayed credit while the screen is open. A fresh explicit
+  // check is still required before any bill can be changed.
+  useEffect(() => {
+    if (!watching || !native || demo || !claim || !bill || busy || confirmation) return;
+    let active = true;
+    let timer: number;
+    const until = Date.now() + 30000;
+    const refresh = async () => {
+      if (!active) return;
+      if (Date.now() >= until) {
+        setWatching(false);
+        return;
+      }
+      if (!document.hidden) {
+        try {
+          const { credits } = await vigil.getCredits({ reference: claim.reference });
+          if (!active) return;
+          if (matchingCredit(claim, credits, bill)) {
+            setWatching(false);
+            setObservation(null);
+            setMessage('A matching alert arrived. Tap Check again to review it.');
+            return;
+          }
+        } catch {
+          if (active) setWatching(false);
+          return;
+        }
+      }
+      if (active) timer = window.setTimeout(refresh, 2000);
+    };
+    timer = window.setTimeout(refresh, 2000);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [watching, claim, bill, confirmation, busy, demo]);
+  async function recordOutcome(present: boolean) {
+    if (!observation || busy) return;
+    setBusy(true);
+    try {
+      const result = observation.matched
+        ? present
+          ? 'correct'
+          : 'falseMatch'
+        : present
+          ? 'missed'
+          : 'absent';
+      await observe(observation.source || provider, result, observation.delay);
+      setObservation(null);
+      setWatching(false);
+      setMessage(
+        result === 'falseMatch'
+          ? 'Incorrect match reported locally. Keep the bill pending and review the payment with your bank.'
+          : 'Observation saved on this phone. The bill is still pending.',
+      );
+    } catch {
+      setMessage('Could not save the observation. Check pilot settings.');
+    } finally {
+      setBusy(false);
+    }
+  }
   const file = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!native || demo) return;
@@ -69,6 +152,7 @@ export function Verify({ share, clearShare, reviewRequest }: Props) {
     }
   }, [transactions, success]);
   function reset() {
+    clearCheck();
     setClaim(null);
     setMessage('');
     setSuccess(null);
@@ -81,11 +165,13 @@ export function Verify({ share, clearShare, reviewRequest }: Props) {
       reviewRequest(text);
       return;
     }
-    const parsed = readClaim(text);
+    acceptClaim(readClaim(text));
+  }
+  function acceptClaim(parsed: Claim | null) {
     setClaim(parsed);
     if (!parsed)
       setMessage(
-        'Could not read a single amount, time and full UPI reference. Try a clearer screenshot or check your bank app.',
+        'Could not confirm a completed UPI payment from this image. Choose a clear receipt showing the amount, time and full reference, or check your bank app.',
       );
   }
   useEffect(() => {
@@ -94,7 +180,8 @@ export function Verify({ share, clearShare, reviewRequest }: Props) {
     select('');
     scanVersion.current++;
     setBusy(false);
-    receive(share.text ?? '');
+    reset();
+    acceptClaim(share.claim ?? null);
     if (share.error) setMessage('Could not open the shared image. Try sharing it again.');
     clearShare();
   }, [share]);
@@ -121,6 +208,10 @@ export function Verify({ share, clearShare, reviewRequest }: Props) {
       (kind === 'cash' && bill.method !== 'credit')
     )
       return;
+    const version = scanVersion.current;
+    setWatching(false);
+    setObservation(null);
+    if (kind === 'alert' && started.current === null) started.current = Date.now();
     locked.current = true;
     setBusy(true);
     setMessage('');
@@ -132,7 +223,9 @@ export function Verify({ share, clearShare, reviewRequest }: Props) {
               byte.toString(16).padStart(2, '0'),
             ).join('')
           : await evidenceId(kind === 'manual' ? manualRef : claim!.reference);
+      if (version !== scanVersion.current) return;
       if (used.includes(token)) {
+        if (pilot?.on) await observe('Other', 'duplicate').catch(() => {});
         setMessage('Already used. This credit is linked to another bill.');
         return;
       }
@@ -140,6 +233,21 @@ export function Verify({ share, clearShare, reviewRequest }: Props) {
         source =
           kind === 'cash' ? bill.name + ' · Udhaar paid in cash' : 'Confirmed by you in the bank app';
       if (kind === 'alert') {
+        if (claim!.paise !== Math.round(bill.amount * 100)) {
+          setMessage('The screenshot amount differs from this bill. Check the bill and your bank app.');
+          return;
+        }
+        const now = Date.now();
+        if (
+          [claim!.time, Date.parse(bill.createdAt ?? '')].some(
+            (t) => !Number.isFinite(t) || t > now || now - t >= windowMs,
+          )
+        ) {
+          setMessage(
+            'The bill or receipt is outside the 15-minute window. Check the credit in your bank app.',
+          );
+          return;
+        }
         if (!demo && !native) {
           setMessage(
             'No matching credit can be checked in the browser. Use the Android app or confirm in your bank app.',
@@ -160,17 +268,38 @@ export function Verify({ share, clearShare, reviewRequest }: Props) {
               },
             ]
           : native
-            ? (await vigil.getCredits()).credits
+            ? (await vigil.getCredits({ reference: claim!.reference })).credits
             : [];
+        if (version !== scanVersion.current) return;
         const match = matchingCredit(claim!, credits, bill);
+        const sameRef = credits.find((c) => c.reference === claim!.reference);
+        if (pilot?.on)
+          setObservation({
+            matched: !!match,
+            source: sameRef?.source ?? '',
+            delay: match && started.current !== null ? Date.now() - started.current : null,
+          });
         if (!match) {
-          setMessage(noMatch);
+          setMessage(
+            sameRef
+              ? 'Payment details differ. Check the amount and reference in your bank app.'
+              : noMatch,
+          );
+          setWatching(!demo && !sameRef);
+          return;
+        }
+        if (pilot?.on) {
+          setMessage(
+            'A credit alert matches. The bill stays pending during observation. Compare it with your bank app.',
+          );
           return;
         }
         source = match.source + ' · ref ending ' + match.reference.slice(-4);
         time = match.time;
       }
+      if (version !== scanVersion.current) return;
       await settle(bill.id, token, kind, time, bill.amount);
+      if (version !== scanVersion.current) return;
       document.querySelector('main')?.scrollTo(0, 0);
       setSuccess({
         token,
@@ -237,6 +366,11 @@ export function Verify({ share, clearShare, reviewRequest }: Props) {
           </section>
         ) : (
           <>
+            {pilot?.on && (
+              <section className="rounded-xl bg-vp-gold-soft text-vp-gold-ink p-3 text-sm">
+                <strong>Observation mode</strong> · Check your bank app before confirming any payment.
+              </section>
+            )}
             {bill?.method !== 'credit' && (
               <section className="v-panel space-y-3">
                 <h2 className="flex items-center gap-2 font-bold text-lg tracking-tight">
@@ -320,6 +454,7 @@ export function Verify({ share, clearShare, reviewRequest }: Props) {
                     value={bill?.id ?? ''}
                     disabled={busy}
                     onChange={(e) => {
+                      clearCheck();
                       select(e.target.value);
                       setMessage('');
                       setReference('');
@@ -361,7 +496,44 @@ export function Verify({ share, clearShare, reviewRequest }: Props) {
                 {message}
               </div>
             )}
-            {pending.length > 0 && bill?.method !== 'credit' && (
+            {watching && !busy && (
+              <p role="status" className="text-sm text-vp-ink-2">
+                Watching for a delayed alert for up to 30 seconds…
+              </p>
+            )}
+            {pilot?.on && observation && !confirmation && (
+              <section className="v-panel space-y-3">
+                <h3 className="font-bold">Does your bank show this exact credit?</h3>
+                <p className="text-sm">
+                  Compare the reference and amount. Your answer only updates local pilot counts.
+                </p>
+                {observation.source ? (
+                  <p className="text-sm">Source · {observation.source}</p>
+                ) : (
+                  <label className="v-label">
+                    Expected provider
+                    <select
+                      className="v-field"
+                      value={provider}
+                      onChange={(e) => setProvider(e.target.value)}
+                    >
+                      {providers.map((p) => (
+                        <option key={p}>{p}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <div className="grid grid-cols-2 gap-2">
+                  <Button variant="secondary" disabled={busy} onClick={() => recordOutcome(true)}>
+                    Credit present
+                  </Button>
+                  <Button variant="secondary" disabled={busy} onClick={() => recordOutcome(false)}>
+                    Credit absent
+                  </Button>
+                </div>
+              </section>
+            )}
+            {pending.length > 0 && bill?.method !== 'credit' && !confirmation && (
               <>
                 <Button size="lg" block disabled={!claim || !bill || busy} onClick={() => check()}>
                   {busy ? 'Checking…' : message ? 'Check again' : 'Check credit alert'}
@@ -384,8 +556,9 @@ export function Verify({ share, clearShare, reviewRequest }: Props) {
                   <Bell size={18} /> {access ? 'Notification access on' : 'Notification access off'}
                 </h3>
                 <p className="text-sm text-vp-ink-2">
-                  Vigil checks supported bank, payment and SMS alerts on this phone. Other messages are
-                  ignored. Raw images and text are discarded.
+                  Android grants broad notification access. Vigil checks supported bank, payment and SMS
+                  alerts locally. Other apps are ignored. Parsed credits stay in memory for up to 15
+                  minutes. Used reference hashes stay with your bills. No SMS inbox access.
                 </p>
                 <button
                   className="v-link flex items-center gap-2"
@@ -434,6 +607,8 @@ export function Verify({ share, clearShare, reviewRequest }: Props) {
                     disabled={busy}
                     onClick={() => {
                       setMessage('');
+                      setWatching(false);
+                      setObservation(null);
                       setConfirmation('manual');
                     }}
                   >

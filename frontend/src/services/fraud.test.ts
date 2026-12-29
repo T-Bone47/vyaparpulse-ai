@@ -88,3 +88,11 @@ test('do not present closed requests as open or miss payment pressure in message
     assert.equal(assess(text).level, 'stop', text);
   assert.equal(assess('Pay Rs. 500 now').amount, '500.00');
 });
+
+test('shared payment data can be rechecked without keeping raw message text', async () => {
+  const { extractSignals, assessSignals } = await import('./fraud.ts');
+  const signals = extractSignals('private-example-7788 approve this UPI request ₹125 to merchant@bank');
+  assert.ok(!JSON.stringify(signals).includes('private-example'));
+  assert.equal(assessSignals(signals, { receiving: true }).level, 'stop');
+  assert.equal(assessSignals(signals, { payee: 'other@bank' }).level, 'stop');
+});

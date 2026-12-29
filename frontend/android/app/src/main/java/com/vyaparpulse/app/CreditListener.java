@@ -13,7 +13,6 @@ import android.service.notification.StatusBarNotification;
 import androidx.core.app.NotificationCompat.MessagingStyle;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.app.Person;
-import com.vyaparpulse.app.CreditParser.Credit;
 import java.util.List;
 
 public final class CreditListener extends NotificationListenerService {
@@ -30,62 +29,67 @@ public final class CreditListener extends NotificationListenerService {
     }
 
     @Override
-    public void onNotificationPosted(StatusBarNotification entry) {
-        String pkg = entry.getPackageName();
-        boolean sms = CreditParser.isSms(pkg);
-        String source = CreditParser.appSource(pkg);
-        if (!sms && source == null) return;
-        if (Build.VERSION.SDK_INT >= 29 && !pkg.equals(entry.getOpPkg())) return;
-        if (!entry.getUser().equals(android.os.Process.myUserHandle())) return;
-        Notification note = entry.getNotification();
-        if ((note.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
-
+    public void onListenerConnected() {
+        // Restore only still-visible recent alerts. Never replay outgoing warnings.
         try {
-            if (sms && !pkg.equals(Telephony.Sms.getDefaultSmsPackage(this))) return;
-            String title = note.extras.getCharSequence(Notification.EXTRA_TITLE, "").toString();
-            String body;
-            if (sms) {
-                source = CreditParser.bankSender(title);
-                if (source == null) return;
-                body = latestSms(note, source);
-                source += " SMS";
-            } else {
-                body = title + " " + content(note);
-                if (RequestWarning.inspect(this, body)) return;
-            }
-            Credit credit = CreditParser.parse(source, body, entry.getPostTime());
-            if (credit == null) return;
-            long now = System.currentTimeMillis();
-            credits.add(credit, now);
-            expiry.postDelayed(() -> credits.prune(System.currentTimeMillis()),
-                Math.max(0, credit.time + CreditWindow.TTL - now));
-        } catch (RuntimeException malformedNotification) {
-            // Notification extras are untrusted. Never log their contents or exception messages.
+            StatusBarNotification[] active = getActiveNotifications();
+            if (active != null) for (StatusBarNotification entry : active) inspect(entry, true);
+        } catch (RuntimeException unavailable) {
+            credits.clear();
         }
     }
 
-    private static String content(Notification note) {
-        CharSequence text = note.extras.getCharSequence(Notification.EXTRA_BIG_TEXT);
-        if (text == null) text = note.extras.getCharSequence(Notification.EXTRA_TEXT, "");
-        return text.toString();
+    @Override
+    public void onNotificationPosted(StatusBarNotification entry) {
+        inspect(entry, false);
     }
 
-    private static String latestSms(Notification note, String bank) {
-        MessagingStyle style = MessagingStyle.extractMessagingStyleFromNotification(note);
-        if (style == null) return content(note);
-        List<MessagingStyle.Message> messages = style.getMessages();
-        if (style.isGroupConversation() || messages.isEmpty()) return null;
-        MessagingStyle.Message latest = messages.get(messages.size() - 1);
-        long age = System.currentTimeMillis() - latest.getTimestamp();
-        if (age < 0 || age >= CreditWindow.TTL) return null;
-        Person sender = latest.getPerson();
-        if (sender == null || sender.getName() == null || latest.getText() == null) return null;
-        if (!bank.equals(CreditParser.bankSender(sender.getName().toString()))) return null;
-        // A contact display name can look like a bank header. Reject numeric tel: senders.
-        String uri = sender.getUri();
-        if (uri != null && uri.regionMatches(true, 0, "tel:", 0, 4) &&
-            !bank.equals(CreditParser.bankSender(uri.substring(4)))) return null;
-        return latest.getText().toString();
+    private void inspect(StatusBarNotification entry, boolean restored) {
+        try {
+            String pkg = entry.getPackageName();
+            boolean sms = CreditParser.isSms(pkg);
+            if (!sms && CreditParser.appSource(pkg) == null) return;
+            if (Build.VERSION.SDK_INT >= 29 && !pkg.equals(entry.getOpPkg())) return;
+            if (!entry.getUser().equals(android.os.Process.myUserHandle())) return;
+            if (sms && !pkg.equals(Telephony.Sms.getDefaultSmsPackage(this))) return;
+            long posted = entry.getPostTime();
+            long now = System.currentTimeMillis();
+            if (posted <= now - CreditWindow.TTL || posted > now) return;
+            if (extract(entry.getNotification(), pkg, posted, now, restored ? null : this)) {
+                expiry.postDelayed(() -> credits.prune(System.currentTimeMillis()),
+                    posted + CreditWindow.TTL - now);
+            }
+        } catch (RuntimeException malformedNotification) {
+            // Never log untrusted notification data or exception messages.
+        }
+    }
+
+    static boolean extract(Notification note, String pkg, long posted, long now, Context warnings) {
+        if ((note.flags & Notification.FLAG_GROUP_SUMMARY) != 0 || note.extras == null) return false;
+        String source = CreditParser.appSource(pkg);
+        boolean sms = CreditParser.isSms(pkg);
+        if (!sms && source == null) return false;
+        String title = note.extras.getCharSequence(Notification.EXTRA_TITLE, "").toString();
+        if (sms) {
+            if (CreditParser.bankSender(title) == null) return false;
+            MessagingStyle style = MessagingStyle.extractMessagingStyleFromNotification(note);
+            if (style == null || style.isGroupConversation()) return false;
+            List<MessagingStyle.Message> messages = style.getMessages();
+            if (messages.isEmpty()) return false;
+            MessagingStyle.Message latest = messages.get(messages.size() - 1);
+            Person author = latest.getPerson();
+            if (author == null || author.getName() == null || latest.getText() == null
+                || latest.getTimestamp() > now) return false;
+            source = CreditParser.smsOrigin(title, author.getName().toString(), author.getUri());
+            if (source == null) return false;
+            return credits.observe(source, latest.getText().toString(),
+                Math.min(posted, latest.getTimestamp()), now);
+        }
+        CharSequence text = note.extras.getCharSequence(Notification.EXTRA_BIG_TEXT);
+        if (text == null) text = note.extras.getCharSequence(Notification.EXTRA_TEXT, "");
+        String body = title + " " + text;
+        if (warnings != null && RequestWarning.inspect(warnings, body)) return false;
+        return credits.observe(source, body, posted, now);
     }
 
     @Override

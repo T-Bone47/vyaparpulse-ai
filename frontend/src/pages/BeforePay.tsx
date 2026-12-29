@@ -18,7 +18,13 @@ import {
 } from 'lucide-react';
 import { AppBar } from '../components/shell/AppBar';
 import { Button } from '../components/ui/Button';
-import { assess, type Context } from '../services/fraud';
+import {
+  assess,
+  assessSignals,
+  extractSignals,
+  type RequestSignals,
+  type Context,
+} from '../services/fraud';
 import { native, readPaymentRequest, vigil, type SharedItem } from '../services/recognition';
 import { formatRupees } from '../utils/format';
 
@@ -102,6 +108,7 @@ function Alerts() {
 
 export function BeforePay({ share, clearShare }: { share?: SharedItem; clearShare: () => void }) {
   const [text, setText] = useState('');
+  const [signals, setSignals] = useState<RequestSignals>();
   const [ctx, setCtx] = useState<Context>({});
   const [source, setSource] = useState('');
   const [busy, setBusy] = useState(false);
@@ -131,6 +138,7 @@ export function BeforePay({ share, clearShare }: { share?: SharedItem; clearShar
     document.querySelector('main')?.scrollTo(0, 0);
     version.current++;
     setText('');
+    setSignals(undefined);
     setSource('');
     setCtx({});
     setError('');
@@ -141,7 +149,7 @@ export function BeforePay({ share, clearShare }: { share?: SharedItem; clearShar
     if (!share) return;
     reset();
     setSource(share.alert ? 'Payment app warning' : 'Shared request');
-    setText(share.text ?? '');
+    setSignals(share.signals);
     setError(share.error ?? '');
     clearShare();
     document.querySelector('main')?.scrollTo(0, 0);
@@ -155,7 +163,7 @@ export function BeforePay({ share, clearShare }: { share?: SharedItem; clearShar
       const result = decoded.text.trim();
       if (id !== version.current) return;
       if (!result) throw Error();
-      setText(result);
+      setSignals(extractSignals(result));
       setSource(decoded.qr ? 'QR contents · link not opened' : 'Screenshot text');
     } catch {
       if (id === version.current)
@@ -166,9 +174,9 @@ export function BeforePay({ share, clearShare }: { share?: SharedItem; clearShar
       if (id === version.current) setBusy(false);
     }
   }
-  const risk = assess(text, ctx);
-  const active = !!text.trim() || Object.values(ctx).some(Boolean);
-  const checklistOnly = !text.trim() && source !== 'Payment app warning';
+  const risk = signals ? assessSignals(signals, ctx) : assess(text, ctx);
+  const active = !!signals || !!text.trim() || Object.values(ctx).some(Boolean);
+  const checklistOnly = !signals && !text.trim() && source !== 'Payment app warning';
   useLayoutEffect(() => {
     const main = document.querySelector('main');
     const heading = report.current?.querySelector('h2');
@@ -274,11 +282,14 @@ export function BeforePay({ share, clearShare }: { share?: SharedItem; clearShar
                 value={text}
                 disabled={busy}
                 onChange={(e) => {
+                  setSignals(undefined);
                   setText(e.target.value);
                   if (
                     e.nativeEvent instanceof InputEvent &&
                     e.nativeEvent.inputType === 'insertFromPaste'
                   ) {
+                    setSignals(extractSignals(e.target.value));
+                    setText('');
                     e.currentTarget.blur();
                     document.querySelector('main')?.scrollTo(0, 0);
                   }
@@ -308,7 +319,9 @@ export function BeforePay({ share, clearShare }: { share?: SharedItem; clearShar
             </Button>
             <p className="v-privacy" id="check-privacy">
               <LockKeyhole size={14} />
-              Checks run as you type. Never enter a PIN or OTP.
+              {signals
+                ? 'Original input cleared. Enter new text to replace the check.'
+                : 'Checks run as you type. Never enter a PIN or OTP.'}
             </p>
             {error && (
               <p role="alert" className="text-sm text-vp-danger">

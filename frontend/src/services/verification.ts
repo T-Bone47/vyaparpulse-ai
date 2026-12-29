@@ -9,24 +9,37 @@ function single(values: string[]) {
 }
 
 export function readClaim(raw: string, now = new Date()): Claim | null {
-  const text = raw.normalize('NFKC').replace(/\u00a0/g, ' ');
+  if (!raw || raw.length > 8192) return null;
+  const text = raw
+    .normalize('NFKC')
+    .replace(/\u00a0/g, ' ')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '');
+  // UTR and RRN alone don't identify the payment network. Reject mixed
+  // networks and uncertain states even if a positive word is also present.
+  const status = text.replace(/\s+/g, ' ');
   if (
-    /\b(failed|failure|unsuccessful|pending|cancel(?:l?ed)?|declined|revers\w*|processing|refund\w*|request\w*|expired|awaiting|rejected|disputed|chargeback|on\s+hold|not\s+(?:yet\s+)?(?:paid|successful|received|completed|credited))\b/i.test(
-      text,
-    )
+    !/(?:^|[^\w@.])upi\b/i.test(status) ||
+    !/\b(?:paid|sent|received|credited|successful(?:ly)?|completed)\b/i.test(status) ||
+    /\b(?:n[\s.-]*e[\s.-]*f[\s.-]*t|i[\s.-]*m[\s.-]*p[\s.-]*s|r[\s.-]*t[\s.-]*g[\s.-]*s|nach|ecs|cheque|atm|card payment|net ?banking|swift|wallet transfer)\b/i.test(
+      status,
+    ) ||
+    /\b(?:no|not|never|yet|cannot|unable|unpaid|incomplete|unknown|unsuccessful|unconfirmed|unsettled|fail\w*|pending|cancel\w*|declin\w*|revers\w*|processing|refund\w*|request\w*|expired|awaiting|rejected|disputed|chargeback|on hold|delayed|in progress|initiated|scheduled|may(?!\s+\d{2,4}\b)|might|could|would|will|being|to be|subject to|if approved|in error|credited back|otp|collect|mandate|cashback)\b/i.test(
+      status.replace(/\b(?:ref(?:erence)?|utr|rrn|txn|transaction)\.?\s*no\.?(?=\s*[:#.-]?\s*\d)/gi, ''),
+    ) ||
+    /n['’]t\b/i.test(status)
   )
     return null;
   const amount = single(
     [
       ...text.matchAll(
-        /(?:₹|Rs\.?|INR)\s*((?:\d{1,3}(?:,\d{2})*,\d{3}|\d+)(?:\.\d{1,2})?)(?![\d,.]|[ \t]+\d)/gi,
+        /(?:₹|\bRs\.?|\bINR)\s*((?:\d{1,3}(?:,\d{2})*,\d{3}|\d+)(?:\.\d{1,2})?)(?![\w,.]|[ \t]+\d)/gi,
       ),
     ].map((m) => m[1].replace(/,/g, '')),
   );
   const reference = single(
     [
       ...text.matchAll(
-        /\b(?:UPI\s*(?:(?:transaction|txn)\s*id|ref(?:erence)?(?:\s*(?:no\.?|number|id))?)|(?:UTR|RRN)(?:\s*(?:no\.?|number))?|reference\s*(?:no\.?|number|id))\s*[:#.-]?\s*(\d{12}|\d{4}[ -]\d{4}[ -]\d{4})\b(?![ -]\d)/gi,
+        /\b(?:UPI\s*(?:(?:transaction|txn)\s*id|ref(?:erence)?(?:\s*(?:no\.?|number|id))?)|(?:UTR|RRN)(?:\s*(?:no\.?|number|id))?|reference\s*(?:no\.?|number|id))\s*[:#.-]?\s*(\d{12}|\d{4}[ -]\d{4}[ -]\d{4})\b(?![ -]+\d)/gi,
       ),
     ].map((m) => m[1].replace(/[ -]/g, '')),
   );
@@ -65,15 +78,18 @@ export function matchingCredit(
   now = Date.now(),
 ) {
   const saleTime = Date.parse(bill.createdAt ?? '');
-  const recent = (t: number) => Number.isFinite(t) && t <= now + 60000 && now - t <= windowMs;
+  const recent = (t: number) => Number.isFinite(t) && t <= now && now - t < windowMs;
   if (
     bill.method !== 'upi' ||
-    !/^\d{12}$/.test(claim.reference) ||
+    !/^(?!0{12}$)\d{12}$/.test(claim.reference) ||
+    !Number.isSafeInteger(claim.paise) ||
+    claim.paise <= 0 ||
     !recent(claim.time) ||
     !recent(saleTime) ||
     claim.paise !== Math.round(bill.amount * 100)
   )
     return undefined;
+  if (credits.some((c) => c.reference === claim.reference && c.paise !== claim.paise)) return undefined;
   return credits.find(
     (c) =>
       c.reference === claim.reference &&

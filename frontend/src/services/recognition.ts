@@ -1,7 +1,24 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
-import type { Credit } from './verification';
+import { readClaim, type Claim, type Credit } from './verification';
+import { extractSignals, looksLikeRequest, type RequestSignals } from './fraud';
+import { partnerPrefix, readPartnerBill, type PartnerBill } from './partnerBill';
 
-export type SharedItem = { text?: string; error?: string; alert?: boolean; message?: boolean };
+type NativeShare = { text?: string; error?: string; alert?: boolean; message?: boolean };
+export type SharedItem = {
+  claim?: Claim | null;
+  signals?: RequestSignals;
+  error?: string;
+  alert?: boolean;
+  bill?: PartnerBill | null;
+};
+export function prepareShare(input: NativeShare): SharedItem {
+  const text = input.text ?? '';
+  if (input.message && !input.alert && text.startsWith(partnerPrefix))
+    return { bill: readPartnerBill(text) };
+  if (input.alert || input.message || looksLikeRequest(text))
+    return { signals: extractSignals(text), alert: input.alert, error: input.error };
+  return { claim: readClaim(text), error: input.error };
+}
 type AlertStatus = { enabled: boolean; alerts: boolean; allowed: boolean };
 interface VigilPlugin {
   setAlerts(options: { enabled: boolean }): Promise<AlertStatus>;
@@ -9,8 +26,8 @@ interface VigilPlugin {
   dictate(): Promise<{ text: string }>;
   getStatus(): Promise<AlertStatus>;
   openSettings(): Promise<void>;
-  getCredits(): Promise<{ credits: Credit[] }>;
-  takeShare(): Promise<SharedItem>;
+  getCredits(options: { reference: string }): Promise<{ credits: Credit[] }>;
+  takeShare(): Promise<NativeShare>;
   recognize(options: { dataUrl: string }): Promise<{ text: string }>;
   addListener(event: 'shareReady', notify: () => void): Promise<PluginListenerHandle>;
 }

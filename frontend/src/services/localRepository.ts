@@ -1,3 +1,4 @@
+import { countPilot, type Counts } from './pilot';
 import { billTotal, validBill } from '../utils/money';
 import { openDB } from 'idb';
 import type { Transaction, SupplierInvoiceType, LineItem, PaymentMethod } from '../types';
@@ -8,6 +9,7 @@ import { transactions as sampleSales } from '../data/mockData';
 export { BackendApiClient, LedgerConflict };
 
 export interface Ledger {
+  pilot?: { on: boolean; counts: Counts };
   bills: Transaction[];
   invoices: SupplierInvoiceType[];
   used: string[];
@@ -97,6 +99,8 @@ export function applySettlement(
   kind: 'alert' | 'manual' | 'cash',
   paidAt: string,
 ): Ledger {
+  if (kind === 'alert' && data.pilot?.on)
+    throw new Error('Observation mode requires a manual bank check.');
   if (data.used.includes(token)) throw new Error('Already used. This credit is linked to another bill.');
   const bill = data.bills.find((b) => b.id === id);
   if (
@@ -108,6 +112,9 @@ export function applySettlement(
     throw new Error('This bill is no longer available. Check the ledger.');
   return {
     ...data,
+    ...(data.pilot?.on && kind === 'manual'
+      ? { pilot: { on: true, counts: countPilot(data.pilot.counts, 'Other', 'manual') } }
+      : {}),
     used: [...data.used, token],
     bills: data.bills.map((b) =>
       b.id !== id

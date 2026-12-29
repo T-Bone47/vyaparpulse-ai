@@ -24,7 +24,8 @@ import { Button } from '../components/ui/Button';
 import { sampleLedger, updateLedger } from '../services/localRepository';
 
 export function Home() {
-  const { today, transactions, topRecommendation, mode, switchMode, remote, localOnlyCount } = useApp();
+  const { pilot, today, transactions, topRecommendation, mode, switchMode, remote, localOnlyCount } =
+    useApp();
   const [show, setShow] = useState(false);
   const [error, setError] = useState('');
   const navigate = useNavigate();
@@ -177,6 +178,11 @@ export function Home() {
           <Button block variant="secondary" onClick={() => navigate('/payments')}>
             Payment history
           </Button>
+          {!demo && (
+            <Button block variant="secondary" onClick={() => navigate('/pilot')}>
+              Shop pilot{pilot?.on ? ' · On' : ''}
+            </Button>
+          )}
           <Button block onClick={toggle}>
             {demo ? 'Return to my shop' : 'Open demo shop'}
           </Button>

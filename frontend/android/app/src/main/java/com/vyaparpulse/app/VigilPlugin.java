@@ -44,6 +44,16 @@ public final class VigilPlugin extends Plugin {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final AtomicReference<JSObject> pending = new AtomicReference<>();
     private volatile int shareId;
+    private final android.os.Handler expiry = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable discard = () -> pending.set(null);
+
+    private void publishShare(JSObject result) {
+        expiry.removeCallbacks(discard);
+        pending.set(result);
+        // Bound the lifetime even if the WebView never completes startup.
+        expiry.postDelayed(discard, 30000);
+        notifyListeners("shareReady", new JSObject(), true);
+    }
 
     @PluginMethod
     public void dictate(PluginCall call) {
@@ -117,9 +127,15 @@ public final class VigilPlugin extends Plugin {
 
     @PluginMethod
     public void getCredits(PluginCall call) {
+        String requested = call.getString("reference", "");
+        if (!requested.matches("[0-9]{12}")) {
+            call.reject("A full UPI reference is required.");
+            return;
+        }
         JSArray result = new JSArray();
         if (!CreditListener.enabled(getContext())) CreditListener.credits.clear();
         else for (Credit c : CreditListener.credits.snapshot(System.currentTimeMillis())) {
+            if (!requested.equals(c.reference)) continue;
             result.put(new JSObject().put("reference", c.reference).put("paise", c.paise)
                 .put("time", c.time).put("source", c.source));
         }
@@ -151,8 +167,7 @@ public final class VigilPlugin extends Plugin {
             } catch (RuntimeException malformed) {
                 result.put("error", "Could not read the shared request.");
             }
-            pending.set(result);
-            notifyListeners("shareReady", new JSObject(), true);
+            publishShare(result);
             return;
         }
         if (!Intent.ACTION_SEND.equals(intent.getAction()) || intent.getType() == null
@@ -182,8 +197,7 @@ public final class VigilPlugin extends Plugin {
             }
             getActivity().runOnUiThread(() -> {
                 if (id != shareId) return;
-                pending.set(result);
-                notifyListeners("shareReady", new JSObject(), true);
+                publishShare(result);
             });
         });
     }
@@ -226,6 +240,14 @@ public final class VigilPlugin extends Plugin {
     }
 
     private static String readText(byte[] bytes) throws Exception {
+        try {
+            return recognizeBytes(bytes);
+        } finally {
+            java.util.Arrays.fill(bytes, (byte) 0);
+        }
+    }
+
+    private static String recognizeBytes(byte[] bytes) throws Exception {
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
@@ -247,6 +269,7 @@ public final class VigilPlugin extends Plugin {
     protected void handleOnDestroy() {
         shareId++;
         pending.set(null);
+        expiry.removeCallbacks(discard);
         worker.shutdownNow();
     }
 }

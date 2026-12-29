@@ -1,12 +1,13 @@
+import { Pilot } from './pages/Pilot';
 import React from 'react';
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 
 import { AppProvider, useApp } from './contexts/AppContext';
 import { BottomNav } from './components/shell/BottomNav';
 import { Verify } from './pages/Verify';
-import { looksLikeRequest } from './services/fraud';
+import { PartnerReview } from './pages/PartnerReview';
 import { BeforePay } from './pages/BeforePay';
-import { native, vigil, type SharedItem } from './services/recognition';
+import { native, vigil, prepareShare, type SharedItem } from './services/recognition';
 import { SyncStatus } from './components/shell/SyncStatus';
 import { PageTransition } from './components/shell/PageTransition';
 
@@ -64,14 +65,14 @@ function Shell({ share, setShare }: { share?: SharedItem; setShare: (s?: SharedI
     let active = true;
     const receive = async () => {
       if (!active) return;
-      const pending: SharedItem = await vigil
+      const pending = await vigil
         .takeShare()
         .catch(() => ({ text: undefined, error: 'Cannot read shared image.' }));
       if (!active || (!pending.text && !pending.error)) return;
-      setShare(pending);
+      const prepared = prepareShare(pending);
+      setShare(prepared);
       if (mode === 'demo') switchMode();
-      const protect = pending.message || pending.alert || looksLikeRequest(pending.text ?? '');
-      navigate(protect ? '/protect' : '/verify');
+      navigate('bill' in prepared ? '/import' : prepared.signals ? '/protect' : '/verify');
     };
     const subscription = vigil.addListener('shareReady', receive);
     void receive();
@@ -81,7 +82,12 @@ function Shell({ share, setShare }: { share?: SharedItem; setShare: (s?: SharedI
     };
   }, [loading, storageError, mode]);
   React.useEffect(() => {
-    if (location.pathname !== '/verify' && location.pathname !== '/protect') setShare(undefined);
+    if (
+      location.pathname !== '/verify' &&
+      location.pathname !== '/protect' &&
+      location.pathname !== '/import'
+    )
+      setShare(undefined);
   }, [location.pathname]);
 
   React.useEffect(() => {
@@ -130,12 +136,14 @@ function Shell({ share, setShare }: { share?: SharedItem; setShare: (s?: SharedI
                 element={<BeforePay share={share} clearShare={() => setShare(undefined)} />}
               />
               <Route path="/" element={<Home />} />
+              <Route path="/pilot" element={<Pilot />} />
+              <Route path="/import" element={<PartnerReview bill={share?.bill} />} />
               <Route
                 path="/verify"
                 element={
                   <Verify
                     reviewRequest={(text) => {
-                      setShare({ text, message: true });
+                      setShare(prepareShare({ text, message: true }));
                       navigate('/protect');
                     }}
                     share={share}

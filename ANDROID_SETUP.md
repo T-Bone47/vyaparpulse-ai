@@ -51,15 +51,17 @@ adb -s $serial install -r app/build/outputs/apk/androidTest/debug/app-debug-andr
 adb -s $serial shell am instrument -w -e disposable true com.vigil.merchant.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-Expect eight tests with no skips on the configured emulator. The suite opens
+Expect eleven tests (including one template) with no skips on the configured emulator. The suite opens
 the real app, creates synthetic shop records, checks Android Back, shares a
 generated payment image on launch and again while open, and exercises the
 sample payment and credit repayment flows. The shared image is removed after
-each test. The delayed-credit case supplies a parsed test alert to the
-in-memory window in the instrumentation process. It does not exercise a bank
-app or carrier. No test trigger ships in the merchant APK.
+each test. The delayed-credit case constructs an Android MessagingStyle
+notification in the instrumentation process and passes it to the listener’s
+extraction method. It bypasses carrier delivery, the default SMS app and
+Android’s posting callback. Another test imports a billing proposal and checks
+observation mode. No test trigger ships in the merchant APK.
 
 The shop-writing scenarios require the disposable flag and an emulator.
-The delayed-credit and request-warning scenarios additionally require notification access. The warning scenario posts a generic test notification on the emulator, opens it and turns off warnings.
+The delayed-credit, observation and request-warning scenarios additionally require notification access. The warning scenario posts a generic test notification on the emulator, opens it and turns off warnings.
 Revoke it from Android settings after the test. Use the physical device
 walkthrough above before relying on device-specific alerts, speech or camera input.
