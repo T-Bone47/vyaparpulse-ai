@@ -17,6 +17,7 @@ frontend/android/app/build/
 
 
 frontend/public/ocr/
+frontend/showcase/*.mp4
 .env.local
 *.tsbuildinfo
 frontend/android/.kotlin/

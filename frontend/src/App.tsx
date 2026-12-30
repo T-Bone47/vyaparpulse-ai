@@ -1,3 +1,4 @@
+import { inShowcase, DemoGuide } from './DemoGuide';
 import { Pilot } from './pages/Pilot';
 import React from 'react';
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
@@ -38,14 +39,14 @@ interface AppProps {
 }
 
 export function App({ dataState = 'ready', offline = false }: AppProps) {
-  const [demo, setDemo] = React.useState(false);
+  const [demo, setDemo] = React.useState(inShowcase);
   const [share, setShare] = React.useState<SharedItem>();
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={inShowcase ? '/demo' : '/'}>
       <AppProvider
         key={String(demo)}
         mode={demo ? 'demo' : 'live'}
-        switchMode={() => setDemo(!demo)}
+        switchMode={() => (inShowcase ? window.location.assign('/') : setDemo(!demo))}
         dataState={dataState}
         offline={offline}
       >
@@ -112,7 +113,7 @@ function Shell({ share, setShare }: { share?: SharedItem; setShare: (s?: SharedI
   if (loading)
     return (
       <p role="status" className="p-6">
-        Opening .vigil…
+        Opening vigil.
       </p>
     );
   if (storageError)
@@ -126,10 +127,11 @@ function Shell({ share, setShare }: { share?: SharedItem; setShare: (s?: SharedI
     );
   return (
     <div className="flex min-h-screen w-full justify-center bg-vp-surface-2">
+      {inShowcase && <DemoGuide />}
       <div className="v-shell flex h-[100dvh] w-full max-w-[480px] flex-col overflow-hidden bg-vp-bg font-sans text-vp-ink">
         <SyncStatus />
         <main ref={scrollRef} className="vp-scroll relative flex-1 overflow-y-auto">
-          <PageTransition key={location.pathname}>
+          <PageTransition key={inShowcase ? location.key : location.pathname}>
             <Routes location={location}>
               <Route
                 path="/protect"

@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "node prepare-ocr.mjs && vite",
+    "build:showcase": "node prepare-ocr.mjs && tsc --noEmit && node showcase/build.mjs",
     "build": "node prepare-ocr.mjs && tsc --noEmit && vite build",
     "lint": "eslint . --ext .js,.jsx,.ts,.tsx,.mjs",
     "preview": "npx vite preview",

@@ -60,7 +60,7 @@ const updates = typeof BroadcastChannel === 'function' ? new BroadcastChannel('v
 
 function useLedger({ mode, dataState, offline, switchMode }: Props) {
   const demo = mode === 'demo';
-  const key = demo ? 'demo' : 'live';
+  const key = import.meta.env.MODE === 'showcase' ? 'showcase' : demo ? 'demo' : 'live';
   const remote = !demo && !offline ? client : null;
   const [data, setData] = React.useState(emptyLedger);
   const [loading, setLoading] = React.useState(true);

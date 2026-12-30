@@ -73,8 +73,8 @@ function Alerts() {
         Request warnings · {active ? 'On' : 'Off'}
       </h2>
       <p>
-        Vigil can warn you when a supported payment app posts a collect request. Android notification
-        access is broad. Vigil checks supported alerts locally. It cannot block payments or listen to
+        vigil. can warn you when a supported payment app posts a collect request. Android notification
+        access is broad. vigil. checks supported alerts locally. It cannot block payments or listen to
         calls.
       </p>
       {status && !status.enabled && (
@@ -84,7 +84,7 @@ function Alerts() {
       )}
       {status?.enabled && status.alerts && !status.allowed && (
         <button className="v-link block" onClick={() => vigil.openAlerts().catch(() => fail(true))}>
-          Allow Vigil notifications in Settings
+          Allow vigil. notifications in Settings
         </button>
       )}
       {status && (status.enabled || status.alerts) && (
@@ -107,10 +107,14 @@ function Alerts() {
 }
 
 export function BeforePay({ share, clearShare }: { share?: SharedItem; clearShare: () => void }) {
-  const [text, setText] = useState('');
+  const scenario = import.meta.env.MODE === 'showcase'
+    ? new URLSearchParams(window.location.search).get('sample')
+    : null;
+  const initial = scenario === 'refund' ? examples[0] : scenario === 'caller' ? examples[1] : null;
+  const [text, setText] = useState(initial?.[1] ?? '');
   const [signals, setSignals] = useState<RequestSignals>();
   const [ctx, setCtx] = useState<Context>({});
-  const [source, setSource] = useState('');
+  const [source, setSource] = useState(initial ? 'Sample · ' + initial[0] : '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const file = useRef<HTMLInputElement>(null);
@@ -234,7 +238,7 @@ export function BeforePay({ share, clearShare }: { share?: SharedItem; clearShar
           paying.
         </p>
       )}
-      <p className="v-disclaimer">Vigil cannot confirm who sent this request.</p>
+      <p className="v-disclaimer">vigil. cannot confirm who sent this request.</p>
     </section>
   );
   return (

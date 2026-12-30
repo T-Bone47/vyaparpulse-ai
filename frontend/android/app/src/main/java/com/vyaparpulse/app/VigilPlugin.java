@@ -111,7 +111,7 @@ public final class VigilPlugin extends Plugin {
             getActivity().startActivity(settings);
             call.resolve();
         } catch (RuntimeException unsupported) {
-            call.reject("Open notification settings for Vigil.");
+            call.reject("Open notification settings for vigil.");
         }
     }
 
@@ -121,7 +121,7 @@ public final class VigilPlugin extends Plugin {
             getActivity().startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
             call.resolve();
         } catch (RuntimeException unavailable) {
-            call.reject("Open Notification access in Android settings and select Vigil.");
+            call.reject("Open Notification access in Android settings and select vigil.");
         }
     }
 

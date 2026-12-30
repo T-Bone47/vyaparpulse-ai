@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#f7f8ff" />
+    <title>vigil. — UPI fraud defence for small shops</title>
+    <meta
+      name="description"
+      content="Try a fake refund request, check a payment screenshot and see how vigil. helps small merchants spot UPI scams."
+    />
+    <meta property="og:title" content="vigil. — Real-time UPI fraud defence" />
+    <meta
+      property="og:description"
+      content="Explore the sample shop, watch the 90-second walkthrough or download the Android prototype."
+    />
+    <meta property="og:image" content="/cover.jpg" />
+    <link rel="icon" href="/guard.svg" type="image/svg+xml" />
+    <link rel="preload" href="/geist.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/site.css" />
+    <script defer src="/site.js"></script>
+  </head>
+  <body>
+    <svg width="0" height="0" class="symbols" aria-hidden="true">
+      <defs>
+        <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7" /></symbol>
+        <symbol id="external" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12" /></symbol>
+        <symbol id="download" viewBox="0 0 24 24">
+          <path d="M12 3v12m-5-5 5 5 5-5M4 16v3q0 2 2 2h12q2 0 2-2v-3" />
+        </symbol>
+        <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="m7 4 13 8-13 8z" /></symbol>
+        <symbol id="shield" viewBox="0 0 24 24">
+          <path d="M12 2c2 2 6 3 9 4v6c0 5-4 8-9 10-5-2-9-5-9-10V6c3-1 7-2 9-4Z" />
+        </symbol>
+        <symbol id="lock" viewBox="0 0 24 24">
+          <rect x="5" y="10" width="14" height="11" rx="2" />
+          <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+        </symbol>
+        <symbol id="github" viewBox="0 0 24 24">
+          <path
+            d="M9 21.5c-4.7 1.5-5-2-7-2.5m14 3v-3.9a3.5 3.5 0 0 0-1-2.6c3.3-.4 6.8-1.6 6.8-7.1a5.5 5.5 0 0 0-1.5-3.9 5.2 5.2 0 0 0-.1-3.8s-1.2-.4-4.2 1.5a14 14 0 0 0-7.5 0C5.5.3 4.3.7 4.3.7a5 5 0 0 0-.1 3.8 5.6 5.6 0 0 0-1.5 3.9c0 5.5 3.5 6.7 6.8 7.1a3.4 3.4 0 0 0-1 2.6V22"
+          />
+        </symbol>
+        <symbol id="money" viewBox="0 0 24 24">
+          <rect x="2" y="5" width="20" height="14" rx="2" />
+          <circle cx="12" cy="12" r="3" />
+          <path d="M6 12h.1M18 12h.1" />
+        </symbol>
+        <symbol id="call" viewBox="0 0 24 24">
+          <path
+            d="M15 3a7 7 0 0 1 6 6m-6-2a3 3 0 0 1 2 2M5 3h3l2 5-2 2c1 3 3 5 6 6l2-2 5 2v3q0 2-2 2A18 18 0 0 1 3 5q0-2 2-2Z"
+          />
+        </symbol>
+        <symbol id="scan" viewBox="0 0 24 24">
+          <path d="M3 8V5q0-2 2-2h3m8 0h3q2 0 2 2v3m0 8v3q0 2-2 2h-3m-8 0H5q-2 0-2-2v-3M4 12h16" />
+        </symbol>
+      </defs>
+    </svg>
+    <div class="opening">
+      <header class="wrap">
+        <a href="/" class="logo" aria-label="vigil. home">vigil<span>.</span></a>
+        <nav aria-label="Project">
+          <a href="#examples" class="nav-cases">How it works</a>
+          <a
+            class="git"
+            href="https://github.com/T-Bone47/vyaparpulse-ai/tree/feature/vigil-prototype"
+            target="_blank"
+            rel="noopener noreferrer"
+            ><svg><use href="#github" /></svg>GitHub<svg class="out"><use href="#external" /></svg
+          ></a>
+          <a
+            class="download"
+            href="/vigil-1.5.1.apk"
+            download
+            title="Android debug prototype · v1.5.1 · 52 MB"
+            ><svg><use href="#download" /></svg>Download APK</a
+          >
+        </nav>
+      </header>
+      <main class="hero wrap">
+        <div class="copy">
+          <div class="eyebrow">
+            <svg>
+              <use href="#shield" />
+              <path d="m8 12 3 3 5-6" /></svg
+            >UPI fraud defence
+          </div>
+          <h1>Spot scams<br /><em>before you pay.</em></h1>
+          <p>
+            vigil. helps small merchants catch fake UPI requests and check payment screenshots against
+            credit alerts before handing over goods.
+          </p>
+          <div class="actions">
+            <a class="primary" href="/demo"
+              >Try live demo <svg><use href="#arrow" /></svg
+            ></a>
+            <a class="watch" href="#walkthrough"
+              ><svg><use href="#play" /></svg>Watch demo <span>1:30</span></a
+            >
+          </div>
+          <div class="note">
+            <svg><use href="#lock" /></svg>Sample shop · No login or bank details needed
+          </div>
+        </div>
+        <div class="stage" aria-hidden="true">
+          <div class="orbit"><i></i><i></i><i></i><i></i></div>
+          <div class="device">
+            <div class="glass">
+              <div class="system">
+                <span>9:41</span><i></i
+                ><svg viewBox="0 0 57 15">
+                  <path
+                    fill="currentColor"
+                    stroke="none"
+                    d="M0 13v-3h3v3zm4 0V8h3v5zm4 0V5h3v8zm4 0V2h3v11zm8-7q7-7 14 0l-1.6 1.5q-5.4-5-10.8 0zm3 3q4-4 8 0l-1.4 1.4q-2.6-2.2-5.2 0zm2.4 2.6q1.6-1.6 3.2 0L27 13.4z"
+                  />
+                  <rect x="39" y="4" width="15" height="8" rx="2" fill="currentColor" stroke="none" />
+                  <path d="M56 6v4" stroke-width="1" />
+                </svg>
+              </div>
+              <div class="display">
+                <img src="/shop.png" width="780" height="1600" alt="" fetchpriority="high" />
+              </div>
+            </div>
+          </div>
+          <div class="warning">
+            <span
+              ><svg>
+                <use href="#shield" />
+                <path d="M12 8v4m0 4h.01" /></svg
+            ></span>
+            <div><strong>Stop. Do not pay.</strong><small>This “refund” sends ₹2,500 out.</small></div>
+          </div>
+        </div>
+      </main>
+    </div>
+    <section id="examples" class="wrap checks" aria-labelledby="checks-title">
+      <div>
+        <div class="eyebrow">Inside the sample shop</div>
+        <h2 id="checks-title">Try a payment check</h2>
+        <div class="cases">
+          <a href="/demo/protect?sample=refund"
+            ><svg><use href="#money" /></svg
+            ><span>Fake refund request<small>See why approving a refund can send money out.</small></span
+            ><svg><use href="#external" /></svg
+          ></a>
+          <a href="/demo/protect?sample=caller"
+            ><svg><use href="#call" /></svg
+            ><span
+              >Bank impersonation call<small>Check a caller’s request to share your screen.</small></span
+            ><svg><use href="#external" /></svg
+          ></a>
+          <a href="/demo/verify?sample=receipt"
+            ><svg><use href="#scan" /></svg
+            ><span
+              >Two receipts, one amount<small
+                >Compare the references, then try reusing a credit.</small
+              ></span
+            ><svg><use href="#external" /></svg
+          ></a>
+        </div>
+      </div>
+      <div id="walkthrough">
+        <video
+          id="film"
+          playsinline
+          controls
+          preload="none"
+          poster="/cover.jpg"
+          src="/walkthrough.mp4"
+          aria-label="vigil. walkthrough with voice-over and on-screen captions"
+        ></video>
+        <p id="issue" role="status" hidden>Playback paused. Open the MP4 directly to watch.</p>
+        <div class="caption">
+          <span>Walkthrough · 90 sec</span
+          ><a href="/vigil-demo.mp4" target="_blank" rel="noopener"
+            >Open 1080p MP4 <svg><use href="#external" /></svg
+          ></a>
+        </div>
+      </div>
+    </section>
+    <section class="info">
+      <div class="wrap details">
+        <div>
+          <h2>On your Android phone</h2>
+          <p>
+            The browser demo simulates credit alerts. With Notification Access, the Android app checks
+            supported bank and payment notifications on your phone. A match is supporting evidence. If in
+            doubt, check your bank app.
+          </p>
+        </div>
+        <div class="install">
+          <a class="primary" href="/vigil-1.5.1.apk" download
+            ><svg><use href="#download" /></svg>Download APK</a
+          ><small>Android 7+ · Debug v1.5.1 · 52 MB</small>
+        </div>
+      </div>
+    </section>
+    <footer class="wrap">
+      <a href="/" class="logo" aria-label="vigil. home">vigil<span>.</span></a
+      ><small>Build to Lead Challenge 2026–27 &nbsp; / &nbsp; Fintech &amp; Digital Payments</small>
+    </footer>
+  </body>
+</html>

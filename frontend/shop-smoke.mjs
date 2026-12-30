@@ -23,6 +23,7 @@ const snap = async (name) => {
 try {
   await page.goto(process.env.VIGIL_URL || 'http://127.0.0.1:5417/');
   await see('No bills yet');
+  await page.getByRole('heading', { name: 'vigil.', exact: true }).waitFor();
   await snap('phone');
   await page.setViewportSize({ width: 1280, height: 820 });
   await snap('desktop');

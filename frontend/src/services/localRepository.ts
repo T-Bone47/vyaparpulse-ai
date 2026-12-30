@@ -21,7 +21,11 @@ const db = openDB('vigil-merchant', 1, {
   },
 });
 export async function loadLedger(key: string): Promise<Ledger> {
-  return (await (await db).get('ledger', key)) ?? emptyLedger();
+  const saved = await (await db).get('ledger', key);
+  if (!saved && key === 'showcase') {
+    return updateLedger(key, (current) => current.bills.length ? current : sampleLedger());
+  }
+  return saved ?? emptyLedger();
 }
 
 // Serialised across tabs. Both the evidence token and the bill commit or neither does.

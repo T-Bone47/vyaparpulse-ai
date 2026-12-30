@@ -23,9 +23,12 @@ export function Verify({ share, clearShare, reviewRequest }: Props) {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const pending = transactions.filter((t) => t.status === 'pending' && t.method !== 'cash');
-  const [id, select] = useState(params.get('bill') ?? '');
+  const walkthrough = demo && import.meta.env.MODE === 'showcase' && params.get('sample') === 'receipt';
+  const [id, select] = useState(params.get('bill') ?? (walkthrough ? pending[0]?.id ?? '' : ''));
   const bill = pending.find((t) => t.id === id);
-  const [claim, setClaim] = useState<Claim | null>(null);
+  const [claim, setClaim] = useState<Claim | null>(() =>
+    walkthrough ? readClaim('Paid ₹2,500 at ' + new Date().toTimeString().slice(0, 5) + ' UPI Ref 612345679991') : null,
+  );
   const [access, setAccess] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -422,6 +425,11 @@ export function Verify({ share, clearShare, reviewRequest }: Props) {
                 {demo && (
                   <div className="space-y-2">
                     <p className="text-sm">Sample credit · ₹2,500 · ref ending 4821</p>
+                    {walkthrough && (
+                      <p className="text-sm text-vp-ink-2">
+                        Tap Check credit alert, then choose Same ref and check again. Reset demo for fresh bills.
+                      </p>
+                    )}
                     <div className="grid grid-cols-2 gap-2">
                       {[true, false].map((ok) => (
                         <button
@@ -556,7 +564,7 @@ export function Verify({ share, clearShare, reviewRequest }: Props) {
                   <Bell size={18} /> {access ? 'Notification access on' : 'Notification access off'}
                 </h3>
                 <p className="text-sm text-vp-ink-2">
-                  Android grants broad notification access. Vigil checks supported bank, payment and SMS
+                  Android grants broad notification access. vigil. checks supported bank, payment and SMS
                   alerts locally. Other apps are ignored. Parsed credits stay in memory for up to 15
                   minutes. Used reference hashes stay with your bills. No SMS inbox access.
                 </p>

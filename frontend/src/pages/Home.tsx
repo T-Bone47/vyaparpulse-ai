@@ -43,7 +43,7 @@ export function Home() {
     <div className="px-4 pb-7">
       <header className="flex items-center justify-between py-3">
         <h1 className="v-logo">
-          <span>.</span>vigil
+          vigil<span>.</span>
         </h1>
         <button
           className="v-shop vp-press"
@@ -184,7 +184,7 @@ export function Home() {
             </Button>
           )}
           <Button block onClick={toggle}>
-            {demo ? 'Return to my shop' : 'Open demo shop'}
+            {demo ? (import.meta.env.MODE === 'showcase' ? 'Exit demo' : 'Return to my shop') : 'Open demo shop'}
           </Button>
           {error && <p role="alert">{error}</p>}
         </div>

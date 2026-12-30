@@ -1,6 +1,13 @@
+# vigil. 1.5.1 • Branding update
+
+The [debug APK](../app-debug.apk) uses the trailing dot on the home screen, browser title, Android label and launcher icon. Version code 7 retains the package `com.vigil.merchant`. The verified SHA-256 digest is
+`6065e478ea3b562cbea61581be1dc5f49bd6ce4ac8e90acd10b2d59e850b2083`.
+
+Frontend lint, tests, production build and the browser shop walkthrough passed, including a new assertion for the wordmark. The Android build, JVM tests, Android lint, v2 signature verification and packaged label check passed. The 1.5 emulator results below apply to that earlier build.
+
 # Vigil 1.5 • Incoming UPI checks
 
-The [debug APK](../app-debug.apk) is version 1.5, code 6, package `com.vigil.merchant`, 51,835,607 bytes. SHA-256 digest
+The [1.5 APK](https://github.com/T-Bone47/vyaparpulse-ai/blob/b525c63df8810810cde18ac3a05f2b6475a82258/app-debug.apk) is version 1.5, code 6, package `com.vigil.merchant`, 51,835,607 bytes. SHA-256 digest
 `7dd94a76ca96a278f0b93214d91a973022ed00c7166bdcf42aa82d23232e9eab`.
 
 ## Verified on this build

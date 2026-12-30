@@ -78,7 +78,7 @@ export function FinancialProfile() {
 
           <p className="mt-3 text-vp-small text-vp-ink-3">
             Built only from the business activity recorded in this app. It is not a credit score,
-            and Vigil does not apply for credit.
+            and vigil. does not apply for credit.
           </p>
         </Surface>
 

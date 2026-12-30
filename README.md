@@ -1,6 +1,10 @@
-# Vigil
+# vigil.
 
-**Real time payment fraud defence for small merchants.** Vigil flags suspicious payment requests before the merchant approves them. It also helps the merchant check incoming credits before handing over goods. The Android app combines these checks with Vyapar Pulse billing and Saksham inventory insights.
+**Real-time payment fraud defence for small merchants.** vigil. flags suspicious payment requests before the merchant approves them. It also helps the merchant check incoming credits before handing over goods. The Android app combines these checks with Vyapar Pulse billing and Saksham inventory insights.
+
+[Open the prototype](https://vigil-upi.vercel.app/) · [Try the sample shop](https://vigil-upi.vercel.app/demo) · [Watch the 90-second walkthrough](https://vigil-upi.vercel.app/vigil-demo.mp4)
+
+In the [refund example](https://vigil-upi.vercel.app/demo/protect?sample=refund), check which way the money would move. Then [compare two receipts](https://vigil-upi.vercel.app/demo/verify?sample=receipt). Check the first reference, try **Same ref** and check again. The demo uses sample alerts. Select **Reset demo** for fresh bills. [Build and test the showcase](frontend/showcase/README.md).
 
 [Download the Android debug APK](https://github.com/T-Bone47/vyaparpulse-ai/raw/refs/heads/feature/vigil-prototype/app-debug.apk) · [Android setup](ANDROID_SETUP.md) · [Browser testing](frontend/README.md) · [Test report](docs/VIGIL_QA.md)
 
